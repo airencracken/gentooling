@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Adds public profile inspection, catalog discovery and comparison over explicit
+  system paths, retaining variable and policy provenance without application code.
+- Adds direct profile-directory loading with no temporary symlink adapters.
+- Adds variable explanations with expressions, expansions and effective before/after
+  values recorded by the shared configuration assignment evaluator.
+- Reuses package USE and visibility evaluation for inspected profiles, including
+  physical source lines for global USE masks/forces and package mask reasons.
+- Closes ancestor-symlink escapes when loading profile directories and parents.
+- Stacks CONFIG_PROTECT and CONFIG_PROTECT_MASK through the shared evaluator.
+
 ## v0.11.1
 
 - Applies USE resets and profile force/mask removals without retaining stale
