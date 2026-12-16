@@ -61,7 +61,7 @@ func ListProfiles(ctx context.Context, paths SystemPaths, options ProfileListOpt
 	}
 	result := ProfileCatalog{ActivePath: active.ActivePath, Architecture: arch, AllArchitectures: all, Profiles: []ProfileCandidate{}}
 	for _, repository := range paths.Repositories {
-		entries, err := readProfileContributions(ctx, filepath.Join(repository.Path, "profiles", "profiles.desc"))
+		entries, err := profileCatalogEntries(ctx, filepath.Join(repository.Path, "profiles"))
 		if err != nil {
 			return ProfileCatalog{}, err
 		}
@@ -116,26 +116,69 @@ func resolveRepositoryProfile(repository RepositoryPath, name string) (string, e
 		}
 	}
 	root := filepath.Join(repository.Path, "profiles")
-	path := filepath.Join(root, name)
-	realRoot, err := filepath.EvalSymlinks(root)
-	if err != nil {
-		return "", err
-	}
-	realPath, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return "", err
-	}
-	if realPath != realRoot && !strings.HasPrefix(realPath, realRoot+string(filepath.Separator)) {
-		return "", fmt.Errorf("%w: profile %q escapes repository %s", ErrInvalidData, name, repository.Name)
-	}
-	info, err := os.Lstat(path)
+	return ResolveProfileDirectory(root, filepath.Join(root, name))
+}
+
+// ResolveProfileDirectory follows links and parent traversals in filesystem
+// order. The result stays under the logical profiles root so a linked root
+// retains its configured repository identity. Pass the original path without
+// cleaning components such as alias/.. before this call.
+func ResolveProfileDirectory(root, path string) (string, error) {
+	resolved, info, err := resolveProfileEntry(root, path)
 	if err != nil {
 		return "", err
 	}
 	if !info.IsDir() {
 		return "", fmt.Errorf("%w: profile %q is not a directory", ErrInvalidData, path)
 	}
-	return path, nil
+	return resolved, nil
+}
+
+func resolveProfileEntry(root, path string) (string, os.FileInfo, error) {
+	if !filepath.IsAbs(root) || !filepath.IsAbs(path) {
+		return "", nil, fmt.Errorf("%w: absolute profiles root and path required", ErrInvalidData)
+	}
+	base, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", nil, err
+	}
+	target, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", nil, err
+	}
+	rel, err := filepath.Rel(base, target)
+	if err != nil || !filepath.IsLocal(rel) {
+		return "", nil, fmt.Errorf("%w: profile entry %q escapes %q", ErrInvalidData, path, root)
+	}
+	info, err := os.Lstat(target)
+	if err != nil {
+		return "", nil, err
+	}
+	return filepath.Join(root, rel), info, nil
+}
+
+func profileCatalogEntries(ctx context.Context, root string) ([]ProfileContribution, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	path := filepath.Join(root, "profiles.desc")
+	if _, err := os.Lstat(path); os.IsNotExist(err) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	resolved, info, err := resolveProfileEntry(root, path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%w: profile catalog %q is not a regular file", ErrInvalidData, path)
+	}
+	data, err := os.ReadFile(resolved)
+	if err != nil {
+		return nil, err
+	}
+	return profileContributionLines(ctx, path, string(data))
 }
 
 func resolveProfileSelector(paths SystemPaths, selector string) (string, error) {

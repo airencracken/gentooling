@@ -119,7 +119,10 @@ Without a filter, callers retain the previous raw inventory behavior.
 Profile inspection and comparison use explicit `SystemPaths` and repository
 identities. `ReadProfileDirectory` requires an absolute directory, validates its
 configured or inferred repository boundary and rejects symlinked directory components below
-that boundary. Active-profile loading uses the same validation. Filesystem errors
+that boundary. Active selection and repository selectors resolve directory links
+inside the profiles root before calling this strict reader. Catalog entries keep
+the advertised selector and the resolved directory. The catalog file can itself
+be a link within the profiles root. Filesystem errors
 and `ErrProfileCycle` remain discoverable with `errors.Is`. Malformed selectors,
 ambiguous names and invalid policy wrap `ErrInvalidData`.
 

@@ -74,9 +74,26 @@ func ReadProfile(ctx context.Context, paths SystemPaths) (Profile, error) {
 		return Profile{}, fmt.Errorf("read active profile %q: %w", paths.ActiveProfile, err)
 	}
 	if !filepath.IsAbs(target) {
-		target = filepath.Join(filepath.Dir(paths.ActiveProfile), target)
+		target = filepath.Dir(paths.ActiveProfile) + string(filepath.Separator) + target
 	}
-	return ReadProfileDirectory(ctx, paths, target)
+	repositories, err := profileRepositories(target, paths.Repositories)
+	if err != nil {
+		return Profile{}, err
+	}
+	var root string
+	for _, candidate := range repositories {
+		if len(candidate) > len(root) && (withinRoot(target, candidate) || strings.HasPrefix(target, candidate+string(filepath.Separator))) {
+			root = candidate
+		}
+	}
+	if root == "" {
+		return Profile{}, fmt.Errorf("%w: active profile %q escapes configured repositories", ErrInvalidData, target)
+	}
+	resolved, err := ResolveProfileDirectory(root, target)
+	if err != nil {
+		return Profile{}, err
+	}
+	return ReadProfileDirectory(ctx, paths, resolved)
 }
 
 // ReadProfileDirectory loads a specific profile without changing the active

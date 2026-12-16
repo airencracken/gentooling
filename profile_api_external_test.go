@@ -83,3 +83,35 @@ func TestPublicProfileExplanationDiscoveryAndComparison(t *testing.T) {
 		t.Fatalf("library changed active selection: %q, %v", target, err)
 	}
 }
+
+func TestPublicProfileDirectoryResolution(t *testing.T) {
+	root := t.TempDir()
+	real := filepath.Join(root, "data")
+	profiles := filepath.Join(root, "profiles")
+	if err := os.MkdirAll(filepath.Join(real, "arch", "desktop"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("data", profiles); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("arch/desktop", filepath.Join(real, "alias")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(root, filepath.Join(real, "outside")); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{"/alias": "arch/desktop", "/alias/..": "arch", "/alias/../..": "."} {
+		got, err := gentooling.ResolveProfileDirectory(profiles, profiles+path)
+		if err != nil || got != filepath.Join(profiles, want) {
+			t.Errorf("resolve %q = %q, %v", path, got, err)
+		}
+	}
+	for _, path := range []string{"relative", profiles + "/outside", profiles + "/alias/../../.."} {
+		if _, err := gentooling.ResolveProfileDirectory(profiles, path); !errors.Is(err, gentooling.ErrInvalidData) {
+			t.Errorf("accepted %q: %v", path, err)
+		}
+	}
+	if _, err := gentooling.ResolveProfileDirectory(profiles, profiles+"/missing/.."); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("missing component: %v", err)
+	}
+}
