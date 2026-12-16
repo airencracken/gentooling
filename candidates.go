@@ -2,6 +2,7 @@ package gentooling
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -34,6 +35,13 @@ type CandidateOptions struct {
 	Integrity IntegrityMode
 	Workers   int
 
+	// Category and Package limit the scan to exact names before opening
+	// metadata files. Empty values select all categories or packages.
+	Category, Package string
+	// AcceptEAPI checks the exact cache value before interpreting metadata.
+	// Calls may run concurrently. A nil filter keeps raw inventory behavior.
+	AcceptEAPI func(string) bool
+
 	afterMetadataRead func(string)
 }
 
@@ -54,6 +62,9 @@ func ReadRepositoryCandidates(ctx context.Context, repositories []Repository, op
 	if options.Integrity != AllowPartial && options.Integrity != RequireComplete {
 		return CandidateInventory{}, fmt.Errorf("%w: unknown candidate integrity mode %d", ErrInvalidData, options.Integrity)
 	}
+	if (options.Category != "" && !ValidCategoryName(options.Category)) || (options.Package != "" && !ValidPackageName(options.Package)) {
+		return CandidateInventory{}, fmt.Errorf("%w: invalid candidate category or package", ErrInvalidData)
+	}
 	if options.Workers < 0 {
 		return CandidateInventory{}, fmt.Errorf("%w: candidate workers must not be negative", ErrInvalidData)
 	}
@@ -66,7 +77,7 @@ func ReadRepositoryCandidates(ctx context.Context, repositories []Repository, op
 		if !validRepositoryName(repository.Name) || !filepath.IsAbs(repository.Location) {
 			return CandidateInventory{}, fmt.Errorf("%w: candidate repository has invalid name or location: %q at %q", ErrInvalidData, repository.Name, repository.Location)
 		}
-		discovered, discoveredIssues, err := candidateTasks(ctx, repository)
+		discovered, discoveredIssues, err := candidateTasks(ctx, repository, options)
 		if err != nil {
 			return CandidateInventory{}, err
 		}
@@ -94,7 +105,7 @@ func ReadRepositoryCandidates(ctx context.Context, repositories []Repository, op
 				if err := ctx.Err(); err != nil {
 					return
 				}
-				candidate, issue := readRepositoryCandidate(task, options.afterMetadataRead)
+				candidate, issue := readRepositoryCandidate(task, options)
 				resultChannel <- candidateResult{candidate: candidate, issue: issue}
 			}
 		}()
@@ -145,7 +156,7 @@ func ReadRepositoryCandidates(ctx context.Context, repositories []Repository, op
 	return result, nil
 }
 
-func candidateTasks(ctx context.Context, repository Repository) ([]candidateTask, []Issue, error) {
+func candidateTasks(ctx context.Context, repository Repository, options CandidateOptions) ([]candidateTask, []Issue, error) {
 	root := filepath.Join(repository.Location, "metadata", "md5-cache")
 	info, err := os.Lstat(root)
 	if err != nil {
@@ -167,6 +178,9 @@ func candidateTasks(ctx context.Context, repository Repository) ([]candidateTask
 		if err := ctx.Err(); err != nil {
 			return nil, nil, err
 		}
+		if options.Category != "" && options.Category != category.Name() {
+			continue
+		}
 		categoryPath := filepath.Join(root, category.Name())
 		if category.Type()&os.ModeSymlink != 0 {
 			issues = append(issues, Issue{Code: IssueInvalidMetadata, Path: categoryPath, Message: "repository category cache is a symlink", Cause: ErrInvalidData})
@@ -182,6 +196,12 @@ func candidateTasks(ctx context.Context, repository Repository) ([]candidateTask
 			continue
 		}
 		for _, entry := range entries {
+			if options.Package != "" {
+				name, version := splitVersion(entry.Name())
+				if version == "" || name != options.Package {
+					continue
+				}
+			}
 			entryPath := filepath.Join(categoryPath, entry.Name())
 			if entry.Type()&os.ModeSymlink != 0 {
 				issues = append(issues, Issue{Code: IssueInvalidMetadata, Path: entryPath, Message: "candidate metadata is a symlink", Cause: ErrInvalidData})
@@ -195,7 +215,7 @@ func candidateTasks(ctx context.Context, repository Repository) ([]candidateTask
 	return tasks, issues, nil
 }
 
-func readRepositoryCandidate(task candidateTask, afterRead func(string)) (RepositoryCandidate, *Issue) {
+func readRepositoryCandidate(task candidateTask, options CandidateOptions) (RepositoryCandidate, *Issue) {
 	id, err := ParsePackageID(task.category + "/" + filepath.Base(task.path))
 	if err != nil {
 		issue := Issue{Code: IssueMalformedIdentity, Path: task.path, Message: err.Error(), Cause: err}
@@ -219,9 +239,16 @@ func readRepositoryCandidate(task candidateTask, afterRead func(string)) (Reposi
 	values := make(map[string]string)
 	scanner := bufio.NewScanner(file)
 	scanner.Buffer(make([]byte, 0, 64*1024), 10*1024*1024)
+	if options.AcceptEAPI != nil {
+		scanner.Split(splitCacheLine)
+	}
+	duplicateEAPI := false
 	for scanner.Scan() {
 		name, value, found := strings.Cut(scanner.Text(), "=")
 		if found {
+			if name == "EAPI" {
+				_, duplicateEAPI = values[name]
+			}
 			values[name] = value
 		}
 	}
@@ -229,8 +256,8 @@ func readRepositoryCandidate(task candidateTask, afterRead func(string)) (Reposi
 		issue := Issue{Code: IssueUnreadableRecord, Path: task.path, Package: &id, Message: "candidate metadata could not be read", Cause: err}
 		return RepositoryCandidate{}, &issue
 	}
-	if afterRead != nil {
-		afterRead(task.path)
+	if options.afterMetadataRead != nil {
+		options.afterMetadataRead(task.path)
 	}
 	after, err := os.Lstat(task.path)
 	if err != nil || !os.SameFile(info, after) || info.Size() != after.Size() || !info.ModTime().Equal(after.ModTime()) {
@@ -238,6 +265,10 @@ func readRepositoryCandidate(task candidateTask, afterRead func(string)) (Reposi
 			err = ErrConcurrentMutation
 		}
 		issue := Issue{Code: IssueConcurrentMutation, Path: task.path, Package: &id, Message: "candidate metadata changed while it was read", Cause: err}
+		return RepositoryCandidate{}, &issue
+	}
+	if options.AcceptEAPI != nil && (duplicateEAPI || values["EAPI"] == "" || !options.AcceptEAPI(values["EAPI"])) {
+		issue := newIssue(IssueInvalidMetadata, task.path, &id, "unsupported, missing or duplicate candidate EAPI", ErrInvalidData)
 		return RepositoryCandidate{}, &issue
 	}
 	if values["EAPI"] == "" || values["SLOT"] == "" {
@@ -279,4 +310,16 @@ func parseUseDeclaration(value string) UseDeclaration {
 		declaration.Name, declaration.Default = strings.TrimPrefix(value, "-"), UseDefaultDisabled
 	}
 	return declaration
+}
+
+// Unlike bufio.ScanLines, keep any CR in the identifier. A filter
+// must see the exact value between '=' and the LF delimiter.
+func splitCacheLine(data []byte, atEOF bool) (int, []byte, error) {
+	if i := bytes.IndexByte(data, '\n'); i >= 0 {
+		return i + 1, data[:i], nil
+	}
+	if atEOF && len(data) > 0 {
+		return len(data), data, nil
+	}
+	return 0, nil, nil
 }

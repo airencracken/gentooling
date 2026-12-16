@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Limit repository reads to a category or package with `CandidateOptions`.
+  Filter by exact EAPI before using a candidate's metadata.
 - Filter installed packages with `InstalledOptions.AcceptEAPI` before
   reading package metadata. The default inventory remains unfiltered.
 - Validate and match `REQUIRED_USE` and `LICENSE` through `ParseRequiredUse`

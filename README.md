@@ -190,6 +190,15 @@ symlink-safe, and report malformed, unreadable, or concurrently changing
 evidence through the same partial and strict integrity model as
 installed-package inventory.
 
+Set `CandidateOptions.Category` and `Package` to read only cache entries
+for an exact category and package name. Either can be omitted. For example,
+`CandidateOptions{Package: "zlib"}` selects every version of zlib across
+categories, excluding zlib-ng. With a filter, completeness and snapshot
+stability apply to the selected candidates. Use the zero value to scan
+all entries. Set `CandidateOptions.AcceptEAPI` to reject duplicate,
+missing or unsupported EAPI fields before interpreting the cache. Verify
+the selected cache against the current ebuild and eclasses separately.
+
 Installed-package inventory preserves the VDB's `REQUIRED_USE` alongside its
 effective USE, declared IUSE, EAPI, and dependency metadata. Consumers can
 validate installed state without combining it with newer repository
