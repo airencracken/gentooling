@@ -42,6 +42,11 @@ type CandidateOptions struct {
 	// Calls may run concurrently. A nil filter keeps raw inventory behavior.
 	AcceptEAPI func(string) bool
 
+	// FollowRepositoryLinks permits symbolic links in a trusted repository's
+	// md5-cache (PMS 4). Links use the caller's filesystem namespace and
+	// can point outside the repository. The default rejects linked entries.
+	FollowRepositoryLinks bool
+
 	afterMetadataRead func(string)
 }
 
@@ -156,9 +161,16 @@ func ReadRepositoryCandidates(ctx context.Context, repositories []Repository, op
 	return result, nil
 }
 
+func (o CandidateOptions) cacheStat(path string) (os.FileInfo, error) {
+	if o.FollowRepositoryLinks {
+		return os.Stat(path)
+	}
+	return os.Lstat(path)
+}
+
 func candidateTasks(ctx context.Context, repository Repository, options CandidateOptions) ([]candidateTask, []Issue, error) {
 	root := filepath.Join(repository.Location, "metadata", "md5-cache")
-	info, err := os.Lstat(root)
+	info, err := options.cacheStat(root)
 	if err != nil {
 		issue := Issue{Code: IssueUnreadableRecord, Path: root, Message: "repository metadata cache is unavailable", Cause: err}
 		return nil, []Issue{issue}, nil
@@ -182,11 +194,19 @@ func candidateTasks(ctx context.Context, repository Repository, options Candidat
 			continue
 		}
 		categoryPath := filepath.Join(root, category.Name())
-		if category.Type()&os.ModeSymlink != 0 {
+		isDir := category.IsDir()
+		if category.Type()&os.ModeSymlink != 0 && options.FollowRepositoryLinks {
+			target, err := os.Stat(categoryPath)
+			if err != nil {
+				issues = append(issues, Issue{Code: IssueUnreadableRecord, Path: categoryPath, Message: "cannot resolve repository category cache", Cause: err})
+				continue
+			}
+			isDir = target.IsDir()
+		} else if category.Type()&os.ModeSymlink != 0 {
 			issues = append(issues, Issue{Code: IssueInvalidMetadata, Path: categoryPath, Message: "repository category cache is a symlink", Cause: ErrInvalidData})
 			continue
 		}
-		if !category.IsDir() {
+		if !isDir {
 			continue
 		}
 		entries, err := os.ReadDir(categoryPath)
@@ -203,11 +223,11 @@ func candidateTasks(ctx context.Context, repository Repository, options Candidat
 				}
 			}
 			entryPath := filepath.Join(categoryPath, entry.Name())
-			if entry.Type()&os.ModeSymlink != 0 {
+			if entry.Type()&os.ModeSymlink != 0 && !options.FollowRepositoryLinks {
 				issues = append(issues, Issue{Code: IssueInvalidMetadata, Path: entryPath, Message: "candidate metadata is a symlink", Cause: ErrInvalidData})
 				continue
 			}
-			if entry.Type().IsRegular() {
+			if entry.Type().IsRegular() || entry.Type()&os.ModeSymlink != 0 {
 				tasks = append(tasks, candidateTask{repository: repository, category: category.Name(), path: entryPath})
 			}
 		}
@@ -222,7 +242,7 @@ func readRepositoryCandidate(task candidateTask, options CandidateOptions) (Repo
 		return RepositoryCandidate{}, &issue
 	}
 	id.Repository = task.repository.Name
-	info, err := os.Lstat(task.path)
+	info, err := options.cacheStat(task.path)
 	if err != nil || !info.Mode().IsRegular() {
 		if err == nil {
 			err = ErrInvalidData
@@ -236,6 +256,13 @@ func readRepositoryCandidate(task candidateTask, options CandidateOptions) (Repo
 		return RepositoryCandidate{}, &issue
 	}
 	defer file.Close()
+	opened, err := file.Stat()
+	if err != nil || !os.SameFile(info, opened) {
+		if err == nil {
+			err = ErrConcurrentMutation
+		}
+		return RepositoryCandidate{}, &Issue{Code: IssueConcurrentMutation, Path: task.path, Package: &id, Message: "candidate changed while opening metadata", Cause: err}
+	}
 	values := make(map[string]string)
 	scanner := bufio.NewScanner(file)
 	scanner.Buffer(make([]byte, 0, 64*1024), 10*1024*1024)
@@ -259,7 +286,7 @@ func readRepositoryCandidate(task candidateTask, options CandidateOptions) (Repo
 	if options.afterMetadataRead != nil {
 		options.afterMetadataRead(task.path)
 	}
-	after, err := os.Lstat(task.path)
+	after, err := options.cacheStat(task.path)
 	if err != nil || !os.SameFile(info, after) || info.Size() != after.Size() || !info.ModTime().Equal(after.ModTime()) {
 		if err == nil {
 			err = ErrConcurrentMutation
