@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Validate and match `REQUIRED_USE` and `LICENSE` through `ParseRequiredUse`
+  and `ParseLicense`. Test both with `pmscheck` or replay JSON Lines
+  comparison records using `-cases`.
+
 - Share name validation between installed identities and atoms. Reject
   invalid first characters, nested versions and empty subslots. Accept
   package names ending in a hyphen.

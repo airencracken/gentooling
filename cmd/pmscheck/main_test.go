@@ -5,16 +5,17 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
 func TestPortableSuite(t *testing.T) {
-	if err := run("", "", false, nil, io.Discard); err != nil {
+	if err := run("", "", "", false, nil, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := run("", "", true, nil, &out); err != nil {
+	if err := run("", "", "", true, nil, &out); err != nil {
 		t.Fatal(err)
 	}
 	decoder := json.NewDecoder(&out)
@@ -37,7 +38,7 @@ func TestPortableSuite(t *testing.T) {
 		}
 		counts[test.EAPI]++
 	}
-	if counts["7"] != 4230 || counts["8"] != 4230 || counts["9"] != 4627 {
+	if counts["7"] != 5314 || counts["8"] != 5314 || counts["9"] != 5711 {
 		t.Fatal(counts)
 	}
 }
@@ -88,7 +89,7 @@ func TestAdapterProtocol(t *testing.T) {
 	}
 	for _, mode := range []string{"pass", "fail"} {
 		t.Setenv("GENTOOLING_PMSCHECK_TEST_CHILD", mode)
-		err := run("", "", false, []string{os.Args[0], "-test.run=^TestAdapterProtocol$"}, io.Discard)
+		err := run("", "", "", false, []string{os.Args[0], "-test.run=^TestAdapterProtocol$"}, io.Discard)
 		if (err == nil) != (mode == "pass") {
 			t.Errorf("%s: %v", mode, err)
 		}
@@ -97,10 +98,10 @@ func TestAdapterProtocol(t *testing.T) {
 
 func TestScopedRun(t *testing.T) {
 	var out bytes.Buffer
-	if err := run("match", "", false, nil, &out); err != nil || out.String() != "Passed 60 cases for match only.\n" {
+	if err := run("", "match", "", false, nil, &out); err != nil || out.String() != "Passed 60 cases for match only.\n" {
 		t.Fatalf("scope %v %q", err, out.String())
 	}
-	if err := run("typo", "", false, nil, io.Discard); err == nil {
+	if err := run("", "typo", "", false, nil, io.Discard); err == nil {
 		t.Fatal("unknown operation passed")
 	}
 }
@@ -116,10 +117,14 @@ func TestEditionScope(t *testing.T) {
 		{"slot-match", "7", 50, "8.2.6.3"},
 		{"slot-match", "9", 50, "8.3.3"},
 		{"source-atom", "8", 47, ""},
-		{"", "9", 4627, ""},
+		{"required-use", "7", 768, ""},
+		{"license-match", "9", 256, ""},
+		{"license-syntax", "7", 30, "8.2"},
+		{"required-use-syntax", "8", 30, "8.2"},
+		{"", "9", 5711, ""},
 	} {
 		var out bytes.Buffer
-		if err := run(tc.op, tc.eapi, true, nil, &out); err != nil {
+		if err := run("", tc.op, tc.eapi, true, nil, &out); err != nil {
 			t.Fatal(err)
 		}
 		dec := json.NewDecoder(&out)
@@ -139,11 +144,46 @@ func TestEditionScope(t *testing.T) {
 		}
 	}
 	for _, api := range []string{"6", "07", "10"} {
-		if err := run("", api, false, nil, io.Discard); err == nil {
+		if err := run("", "", api, false, nil, io.Discard); err == nil {
 			t.Errorf("unknown EAPI %s passed", api)
 		}
 	}
-	if err := run("eclass", "8", true, nil, io.Discard); err == nil {
+	if err := run("", "eclass", "8", true, nil, io.Discard); err == nil {
 		t.Fatal("empty selection passed")
+	}
+}
+
+func TestRecordedComparisons(t *testing.T) {
+	const row = `{"id":4,"eapi":"8","section":"8.2.3","op":"license-match","args":["MIT","x","x","MIT"],"want":"true"}`
+	second := strings.Replace(row, `"id":4`, `"id":7`, 1)
+	for _, text := range []string{"", row + row, second + row, row + "!", strings.Replace(row, "8.2.3", "bad", 1), strings.Replace(row, `"8"`, `"08"`, 1), strings.Replace(row, "license-match", "unknown", 1), strings.Replace(row, `,"MIT"]`, `]`, 1), strings.Replace(row, "true", "maybe", 1), strings.Replace(row, "}", `,"got":"true"}`, 1)} {
+		if _, err := readTrials(strings.NewReader(text)); err == nil {
+			t.Errorf("accepted %s", text)
+		}
+	}
+	file := filepath.Join(t.TempDir(), "cases.jsonl")
+	raw := row + "\n" + second + "\n"
+	if err := os.WriteFile(file, []byte(raw), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := run(file, "", "8", false, nil, &out); err != nil || out.String() != "Matched 2 supplied answers.\n" {
+		t.Fatalf("%v %q", err, out.String())
+	}
+	out.Reset()
+	if err := run(file, "", "", true, nil, &out); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := readTrials(&out); err != nil || len(got) != 2 || got[1].ID != 7 {
+		t.Fatalf("%v %+v", err, got)
+	}
+	if err := run(file, "", "9", false, nil, &out); err == nil {
+		t.Fatal("empty filter passed")
+	}
+	if err := os.WriteFile(file, []byte(strings.Replace(raw, "true", "false", 1)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(file, "", "", false, nil, &out); err == nil {
+		t.Fatal("wrong answer passed")
 	}
 }

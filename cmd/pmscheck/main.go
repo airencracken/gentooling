@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -55,6 +56,54 @@ var syntax = map[string]func(string) bool{
 	"version": func(s string) bool { _, err := gentooling.ParseVersion(s); return err == nil },
 }
 
+var sectionNumber = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
+
+func validVector(row vector) bool {
+	valid := row.Want == "true" || row.Want == "false"
+	switch row.Op {
+	case "compare":
+		valid = len(row.Args) == 2 && (row.Want == "-1" || row.Want == "0" || row.Want == "1")
+	case "source-atom":
+		valid = valid && len(row.Args) == 1
+	case "required-use":
+		valid = valid && len(row.Args) == 3
+	case "use-match", "license-match":
+		valid = valid && len(row.Args) == 4
+	case "match", "slot-match", "required-use-syntax", "license-syntax":
+		valid = valid && len(row.Args) == 2
+	default:
+		valid = valid && syntax[row.Op] != nil && len(row.Args) == 1
+	}
+	return valid && sectionNumber.MatchString(row.Section)
+}
+
+// A recorded comparison can repeat an input on several package versions.
+// Keep its original IDs and answers separate from the built-in cases.
+func readTrials(input io.Reader) ([]trial, error) {
+	d := json.NewDecoder(input)
+	d.DisallowUnknownFields()
+	var tests []trial
+	last := 0
+	for {
+		var t trial
+		if err := d.Decode(&t); err == io.EOF {
+			break
+		} else if err != nil {
+			return nil, fmt.Errorf("record %d: %w", len(tests)+1, err)
+		}
+		if t.ID <= last || (t.EAPI != "7" && t.EAPI != "8" && t.EAPI != "9") ||
+			t.Op == "eclass" && t.EAPI != "9" || !validVector(vector{t.Section, t.Op, t.Args, t.Want}) {
+			return nil, fmt.Errorf("invalid comparison record %d", len(tests)+1)
+		}
+		tests = append(tests, t)
+		last = t.ID
+	}
+	if len(tests) == 0 {
+		return nil, fmt.Errorf("empty comparison input")
+	}
+	return tests, nil
+}
+
 func cases(data []byte) ([]trial, error) {
 	var rows []vector
 	if err := json.Unmarshal(data, &rows); err != nil {
@@ -65,23 +114,11 @@ func cases(data []byte) ([]trial, error) {
 	}
 	rows = append(rows, boundaries()...)
 	rows = append(rows, dependencies()...)
+	rows = append(rows, groupCases()...)
 	seen := map[string]bool{}
 	for i, row := range rows {
 		key := fmt.Sprintf("%s %q", row.Op, row.Args)
-		valid := row.Want == "true" || row.Want == "false"
-		switch row.Op {
-		case "compare":
-			valid = len(row.Args) == 2 && (row.Want == "-1" || row.Want == "0" || row.Want == "1")
-		case "source-atom":
-			valid = valid && len(row.Args) == 1
-		case "use-match":
-			valid = valid && len(row.Args) == 4
-		case "match", "slot-match":
-			valid = valid && len(row.Args) == 2
-		default:
-			valid = valid && syntax[row.Op] != nil && len(row.Args) == 1
-		}
-		if !valid || row.Section == "" || seen[key] {
+		if !validVector(row) || seen[key] {
 			return nil, fmt.Errorf("invalid or duplicate case %d (%s)", i+1, key)
 		}
 		seen[key] = true
@@ -116,6 +153,24 @@ func evaluate(r request) (string, error) {
 		return strconv.FormatBool(check(r.Args[0])), nil
 	}
 	switch r.Op {
+	case "required-use", "required-use-syntax":
+		expr, err := gentooling.ParseRequiredUse(r.Args[0], flagSet(r.Args[1]))
+		if r.Op == "required-use-syntax" {
+			return strconv.FormatBool(err == nil), nil
+		}
+		if err != nil {
+			return "", err
+		}
+		return strconv.FormatBool(expr.Matches(flagSet(r.Args[2]))), nil
+	case "license-match", "license-syntax":
+		expr, err := gentooling.ParseLicense(r.Args[0], flagSet(r.Args[1]))
+		if r.Op == "license-syntax" {
+			return strconv.FormatBool(err == nil), nil
+		}
+		if err != nil {
+			return "", err
+		}
+		return strconv.FormatBool(expr.Matches(flagSet(r.Args[2]), flagSet(r.Args[3]))), nil
 	case "source-atom":
 		_, err := gentooling.ParseSourceAtom(r.Args[0])
 		return strconv.FormatBool(err == nil), nil
@@ -183,8 +238,21 @@ func verify(tests []trial, answers io.Reader, report io.Writer) error {
 	return nil
 }
 
-func run(op, eapi string, export bool, cmd []string, out io.Writer) error {
-	tests, err := cases(catalog)
+func run(path, op, eapi string, export bool, cmd []string, out io.Writer) error {
+	var tests []trial
+	var err error
+	if path == "" {
+		tests, err = cases(catalog)
+	} else {
+		f, openErr := os.Open(path)
+		if openErr != nil {
+			return openErr
+		}
+		tests, err = readTrials(f)
+		if closeErr := f.Close(); closeErr != nil && err == nil {
+			return closeErr
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -241,7 +309,9 @@ func run(op, eapi string, export bool, cmd []string, out io.Writer) error {
 	if err := verify(tests, &answers, out); err != nil {
 		return err
 	}
-	if eapi != "" {
+	if path != "" {
+		fmt.Fprintf(out, "Matched %d supplied answers.\n", len(tests))
+	} else if eapi != "" {
 		fmt.Fprintf(out, "Passed %d cases for EAPI %s", len(tests), eapi)
 		if op != "" {
 			fmt.Fprintf(out, " (%s)", op)
@@ -256,11 +326,12 @@ func run(op, eapi string, export bool, cmd []string, out io.Writer) error {
 }
 
 func main() {
+	path := flag.String("cases", "", "use a JSON Lines comparison file instead of built-in cases")
 	eapi := flag.String("eapi", "", "run only this EAPI (7, 8 or 9)")
 	op := flag.String("op", "", "run only this operation (default all)")
 	export := flag.Bool("export", false, "write JSON Lines cases, expected answers and PMS sections")
 	flag.Parse()
-	if err := run(*op, *eapi, *export, flag.Args(), os.Stdout); err != nil {
+	if err := run(*path, *op, *eapi, *export, flag.Args(), os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

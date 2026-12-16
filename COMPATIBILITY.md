@@ -83,3 +83,21 @@ subslot. Supply referenceable flags in `UseState.Declared`, provider
 selections in `Enabled` and caller selections in `Caller`. Set a map
 value to true for membership. An inactive conditional imposes no match
 constraint. A missing active flag requires an explicit default.
+
+## Conditional expressions
+
+For EAPIs 7–9, `ParseRequiredUse` and `ParseLicense` take the expression
+and a map keyed by IUSE_EFFECTIVE. A key with value false still declares
+a flag. An empty map declares none. Pass nil to validate syntax alone.
+Parsing checks every branch. A malformed expression returns an error
+wrapping `ErrInvalidData`. Check it before using the result.
+
+Reuse the parsed value for multiple selections. `Matches` counts only
+immediate members of each group. A disabled immediate conditional is
+absent. An explicit all-of group still participates when its children
+are disabled. An empty selection of alternatives satisfies `??`, fails
+`||` and fails `^^`. Empty parentheses in source are invalid.
+
+`LicenseExpression.Matches` takes final per-name decisions. Resolve
+local policy and check repository license files separately. The [portable
+tests](cmd/pmscheck/README.md) exercise the expression rules.

@@ -10,9 +10,10 @@ go run ./cmd/pmscheck -export > cases.jsonl
 go run ./cmd/pmscheck -- /path/to/your-adapter
 ```
 
-The [curated examples](identity.json), [generated boundaries](boundaries.go)
-and [dependency tables](dependencies.go) cover names, CPV syntax, versions,
-ordering, selected version operators, slot and USE constraints.
+The [curated examples](identity.json), [generated boundaries](boundaries.go),
+[dependency tables](dependencies.go) and [group tables](groups.go) cover
+names, CPV syntax, versions, ordering, selected version operators, slot
+and USE constraints, REQUIRED_USE and LICENSE.
 The runner checks every ASCII byte in three positions per applicable name
 grammar, 65,537-character names, 5,000-digit numbers and long component lists.
 The same rules recur across editions. Eclass names are checked only for
@@ -50,7 +51,11 @@ The answer is always a **string**. Send diagnostics to standard error.
 | `source-atom` | One unblocked source dependency on cat/pkg, outside any-of and PDEPEND. Assume every caller flag is declared. Check syntax only. | `true` or `false` |
 | `slot-match` | An atom (possibly with a recorded binding) and the raw SLOT of cat/pkg-1 | `true` or `false` |
 | `use-match` | An atom, the provider's referenceable flags, enabled provider flags and enabled caller flags. Each flag list is space-separated, with `""` for none. The provider is cat/pkg-1 in slot 0. | `true` or `false` |
+| `required-use-syntax`, `license-syntax` | Expression and space-separated IUSE_EFFECTIVE names. Validate all branches, including inactive ones. | `true` or `false` |
+| `required-use` | Valid expression, IUSE_EFFECTIVE names and enabled flags | `true` or `false` |
+| `license-match` | Valid expression, IUSE_EFFECTIVE names, enabled flags and accepted license names. An empty last argument explicitly accepts none. | `true` or `false` |
 
+Lists are space-separated. No group expansion or repository lookup is needed.
 For example, `["cat/pkg[!x?,y(+)]","x","x",""]` must return `"false"`.
 The caller has `x` disabled, so the provider must too. The missing `y`
 gets its enabled default. Every requirement must match.
@@ -60,6 +65,23 @@ one run and can change as new tests are added. The export adds `section`
 and `want` for use in other test frameworks. Live requests omit both.
 Missing, extra, malformed or misordered replies, wrong answers and a
 nonzero exit status fail the run.
+
+## Replay your own cases
+
+Save an export and use `-cases` to compare a different implementation
+against those recorded answers. Use the same format for local regression
+cases. Keep the positive integer IDs strictly increasing. Different
+records can have the same arguments, for example when sampling a tree.
+
+```sh
+go run ./cmd/pmscheck -op required-use -export > choices.jsonl
+go run ./cmd/pmscheck -cases choices.jsonl -eapi 8 -- ./your-adapter
+```
+
+The supplied file replaces the built-in cases for that run. The runner
+checks the record format before filtering. It cannot verify the origin
+or correctness of supplied expectations. Keep those results separate
+from checks against the built-in tables.
 
 ## Compare a single operation
 
@@ -134,3 +156,30 @@ Five pkgcore differences involved missing declarations. The other 50
 involved two disabled requirements with exactly one provider flag enabled,
 for example `cat/pkg[-x,-y]` with `x` enabled. These counts apply to
 the particular library calls above. No ebuild was sourced or installed.
+
+### Conditional groups
+
+Run `-op required-use` or `-op license-match` to compare valid expressions.
+The optional Python adapter uses Portage's `check_required_use` and
+`LicenseManager.getMissingLicenses` and pkgcore's evaluated dependency
+sets and domain license filter. The latter comparison supplies identical
+accepted names, independently of local settings. Portage's license
+method takes no EAPI argument. The two syntax operations are separate
+and require an adapter that checks declarations.
+
+On December 16, 2026 these were the counts matching the tables across
+EAPIs 7, 8 and 9. Each operation uses eight expression shapes. The
+required USE cases vary five flags across all three operators. License
+cases vary two USE flags and acceptance of three license names.
+
+| Operation | Cases | Gentooling | Arise | Portage 3.0.82.2 | pkgcore 0.12.47 |
+|---|---:|---:|---:|---:|---:|
+| `required-use` | 2,304 | 2,304 | 2,304 | 2,208 | 2,010 |
+| `license-match` | 768 | 768 | 768 | 732 | 708 |
+
+The [immediate-child rule](https://projects.gentoo.org/pms/9/pms.html#x1-780008.2.3)
+matters for `|| ( ( a? ( MIT ) ) BSD )`. When `a` is off, the explicit
+conjunction is satisfied. Both Python libraries required BSD in that
+case. In `|| ( a? ( MIT ) BSD )` the disabled conditional itself is a
+direct child, so BSD is required. These examples are chosen to reveal
+differences. They do not measure how often these shapes occur in a tree.

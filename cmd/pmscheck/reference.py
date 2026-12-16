@@ -8,6 +8,18 @@ from types import SimpleNamespace
 def portage_match(api, op, args):
 	from portage.dep import Atom, match_from_list
 
+	if op == "required-use":
+		from portage.dep import check_required_use
+
+		flags = set(args[1].split())
+		return bool(check_required_use(args[0], set(args[2].split()), flags.__contains__, eapi=api))
+	if op == "license-match":
+		from portage.package.ebuild._config.LicenseManager import LicenseManager
+
+		manager = LicenseManager(SimpleNamespace(profile_locations=[]), user_config=False)
+		manager.set_accept_license_str("-* " + args[3])
+		return not manager.getMissingLicenses("cat/pkg-1", args[2], args[0], "0", "test")
+
 	query = Atom(args[0], eapi=api)
 	if op == "source-atom":
 		return True
@@ -27,9 +39,32 @@ def portage_match(api, op, args):
 	return bool(match_from_list(query, [candidate]))
 
 
+def pkgcore_package(api, data):
+	from pkgcore.ebuild.eapi import get_eapi
+	from pkgcore.ebuild.ebuild_src import package
+
+	pkg = package(None, None, "cat", "pkg", "1")
+	object.__setattr__(pkg, "eapi", get_eapi(api))
+	object.__setattr__(pkg, "data", data)
+	return pkg
+
+
 def pkgcore_match(api, op, args):
 	from pkgcore.ebuild.atom import atom
 	from pkgcore.ebuild.cpv import VersionedCPV
+
+	if op == "required-use":
+		pkg = pkgcore_package(api, {"IUSE": args[1], "REQUIRED_USE": args[0]})
+		flags = set(args[2].split())
+		return all(rule.match(flags) for rule in pkg.required_use.evaluate_depset(flags))
+	if op == "license-match":
+		from pkgcore.ebuild.domain import domain
+
+		pkg = pkgcore_package(api, {"IUSE": args[1], "LICENSE": args[0]})
+		licenses = pkg.license.evaluate_depset(set(args[2].split()))
+		policy = SimpleNamespace(pkg_licenses=[], _default_licenses_manager=SimpleNamespace(groups={}))
+		candidate = SimpleNamespace(license=licenses, repo=None)
+		return domain._apply_license_filter(policy, ["-*", *args[3].split()], candidate, "match")
 
 	query = atom(args[0], eapi=api)
 	if op == "source-atom":
@@ -37,13 +72,9 @@ def pkgcore_match(api, op, args):
 	if op == "match":
 		return query.match(VersionedCPV("cat/pkg-" + args[1]))
 
-	from pkgcore.ebuild.eapi import get_eapi
-	from pkgcore.ebuild.ebuild_src import package
 	from pkgcore.package.mutated import MutatedPkg
 
 	# Let pkgcore calculate IUSE, slot and implicit subslot from metadata.
-	pkg = package(None, None, "cat", "pkg", "1")
-	object.__setattr__(pkg, "eapi", get_eapi(api))
 	data = {"SLOT": args[1] if op == "slot-match" else "0"}
 	enabled = frozenset()
 	if op == "use-match":
@@ -52,8 +83,7 @@ def pkgcore_match(api, op, args):
 		evaluated = []
 		query.evaluate_conditionals(None, evaluated, frozenset(args[3].split()))
 		(query,) = evaluated
-	object.__setattr__(pkg, "data", data)
-	candidate = MutatedPkg(pkg, {"use": enabled})
+	candidate = MutatedPkg(pkgcore_package(api, data), {"use": enabled})
 	return query.match(candidate)
 
 
@@ -69,8 +99,8 @@ def main():
 	for line in sys.stdin:
 		case = json.loads(line)
 		op = case["op"]
-		if op not in ("match", "source-atom", "slot-match", "use-match"):
-			raise ValueError("select match, source-atom, slot-match or use-match with -op")
+		if op not in ("match", "source-atom", "slot-match", "use-match", "required-use", "license-match"):
+			raise ValueError("select match, source-atom, slot-match, use-match, required-use or license-match with -op")
 		try:
 			result = match(case["eapi"], op, case["args"])
 			got = "true" if result else "false"
