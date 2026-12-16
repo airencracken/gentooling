@@ -392,3 +392,21 @@ in `S` when it is a directory. Require a single `PMS_CWD` line with
 the expected absolute directory and successful completion. For `reject`,
 require an explicit source directory error and no marker. Record the
 command exit code separately.
+
+## Block operators
+
+Run `go run ./cmd/pmsblock > blocks.jsonl` for one independent scenario per
+line. Start each with a single root, empty world and system sets and
+`cat/lib-1:0` installed. Make that recipe and the optional `library_versions`
+(each `version:slot`) available. Add `cat/app-1:0` with `expression` in
+`field`. Use the row's EAPI throughout. Leave all other dependencies empty
+and all other packages unavailable.
+
+Request `cat/app` with deep updates enabled. Compare `expect` with the
+chosen action on the installed library. `keep` leaves it in place, `upgrade`
+replaces it in the same slot, `remove` uninstalls it and `reject` refuses
+the transaction. These are reference solver choices. Other safe plans
+can satisfy the PMS. Inspect the selected alternative and final installed
+set independently. For `absent_before` check that the old version is gone
+before the requesting package enters that phase. An omitted deadline
+permits overlap during the transaction.

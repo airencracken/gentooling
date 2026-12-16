@@ -192,3 +192,6 @@ eclass, configuration change and expected results. See the
 
 For source phase entry, use `pmscheck.WorkingDirectoryCases` and the
 [portable directory probes](cmd/pmscheck/README.md#source-phase-working-directories).
+
+For weak and strong blockers, use `pmscheck.BlockCases` and the
+[portable solver scenarios](cmd/pmscheck/README.md#block-operators).
