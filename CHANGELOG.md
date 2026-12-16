@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Filter installed packages with `InstalledOptions.AcceptEAPI` before
+  reading package metadata. The default inventory remains unfiltered.
+
 - Validate and match `REQUIRED_USE` and `LICENSE` through `ParseRequiredUse`
   and `ParseLicense`. Test both with `pmscheck` or replay JSON Lines
   comparison records using `-cases`.

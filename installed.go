@@ -122,6 +122,10 @@ type InstalledOptions struct {
 	// Workers bounds concurrent record reads. Zero chooses a safe runtime-based
 	// default. Negative values are invalid.
 	Workers int
+	// AcceptEAPI selects installed records by exact identifier before reading
+	// other metadata. The reader removes at most one trailing LF. A nil
+	// callback retains raw inventory behavior. Calls may run concurrently.
+	AcceptEAPI func(string) bool
 
 	beforeRecordRead      func(string)
 	afterRequiredSnapshot func(string)
@@ -276,7 +280,7 @@ func readRecordsConcurrently(ctx context.Context, tasks []recordTask, options In
 					options.beforeRecordRead(task.dir)
 				}
 				pkg, issues, snapshots, ok := readInstalledRecord(
-					task.dir, task.id, options.IncludeContents, options.afterRequiredSnapshot,
+					task.dir, task.id, options,
 				)
 				select {
 				case completed <- recordResult{index: task.index, pkg: pkg, issues: issues, snapshots: snapshots, ok: ok}:
@@ -368,9 +372,10 @@ func validateRecordsConcurrently(ctx context.Context, records []recordResult, wo
 	return ctx.Err()
 }
 
-func readInstalledRecord(dir string, id PackageID, includeContents bool, afterRequiredSnapshot func(string)) (InstalledPackage, []Issue, []fileSnapshot, bool) {
+func readInstalledRecord(dir string, id PackageID, options InstalledOptions) (InstalledPackage, []Issue, []fileSnapshot, bool) {
 	required := []string{"CONTENTS", "EAPI", "SLOT", "repository"}
 	var snapshots []fileSnapshot
+	values := make(map[string]string)
 	for _, name := range required {
 		path := filepath.Join(dir, name)
 		info, err := os.Lstat(path)
@@ -386,14 +391,24 @@ func readInstalledRecord(dir string, id PackageID, includeContents bool, afterRe
 			issue := newIssue(IssueCorruptRecord, path, &id, "required metadata is not a regular file", ErrCorruptRecord)
 			return InstalledPackage{}, []Issue{issue}, nil, false
 		}
-		snapshots = append(snapshots, fileSnapshot{path: path, info: info})
+		snapshot := fileSnapshot{path: path, info: info}
+		snapshots = append(snapshots, snapshot)
+		if name == "EAPI" && options.AcceptEAPI != nil {
+			value, issue := readSelectedEAPI(snapshot, id, options.AcceptEAPI)
+			if issue != nil {
+				return InstalledPackage{}, []Issue{*issue}, nil, false
+			}
+			values[name] = value
+		}
 	}
-	if afterRequiredSnapshot != nil {
-		afterRequiredSnapshot(dir)
+	if options.afterRequiredSnapshot != nil {
+		options.afterRequiredSnapshot(dir)
 	}
 
-	values := make(map[string]string)
 	for _, name := range []string{"EAPI", "SLOT", "repository"} {
+		if _, read := values[name]; read {
+			continue
+		}
 		value, snapshot, issue := readRegularFile(filepath.Join(dir, name), id, true)
 		if issue != nil {
 			return InstalledPackage{}, []Issue{*issue}, nil, false
@@ -407,7 +422,7 @@ func readInstalledRecord(dir string, id PackageID, includeContents bool, afterRe
 			return InstalledPackage{}, []Issue{issue}, nil, false
 		}
 	}
-	if includeContents {
+	if options.IncludeContents {
 		value, snapshot, issue := readRegularFile(filepath.Join(dir, "CONTENTS"), id, true)
 		if issue != nil {
 			return InstalledPackage{}, []Issue{*issue}, nil, false
@@ -449,6 +464,23 @@ func readInstalledRecord(dir string, id PackageID, includeContents bool, afterRe
 	return pkg, issues, snapshots, true
 }
 
+func readSelectedEAPI(snapshot fileSnapshot, id PackageID, accept func(string) bool) (string, *Issue) {
+	data, issue := readSnapshot(snapshot, id)
+	if issue != nil {
+		return "", issue
+	}
+	level := strings.TrimSuffix(string(data), "\n")
+	if strings.TrimSpace(level) == "" {
+		issue := newIssue(IssueCorruptRecord, snapshot.path, &id, "required metadata is empty", ErrCorruptRecord)
+		return "", &issue
+	}
+	if !accept(level) {
+		issue := newIssue(IssueInvalidMetadata, snapshot.path, &id, fmt.Sprintf("unsupported EAPI %q", level), ErrInvalidData)
+		return "", &issue
+	}
+	return level, nil
+}
+
 func readRegularFile(path string, id PackageID, required bool) (string, fileSnapshot, *Issue) {
 	info, err := os.Lstat(path)
 	if err != nil {
@@ -466,16 +498,24 @@ func readRegularFile(path string, id PackageID, required bool) (string, fileSnap
 		issue := newIssue(IssueCorruptRecord, path, &id, "metadata is not a regular file", ErrCorruptRecord)
 		return "", fileSnapshot{}, &issue
 	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		issue := newIssue(IssueUnreadableRecord, path, &id, "cannot read metadata", errors.Join(ErrUnreadableRecord, err))
-		return "", fileSnapshot{}, &issue
-	}
 	snapshot := fileSnapshot{path: path, info: info}
-	if mutation := validateSnapshot(snapshot, &id); mutation != nil {
-		return "", fileSnapshot{}, mutation
+	data, issue := readSnapshot(snapshot, id)
+	if issue != nil {
+		return "", fileSnapshot{}, issue
 	}
 	return strings.TrimSpace(string(data)), snapshot, nil
+}
+
+func readSnapshot(snapshot fileSnapshot, id PackageID) ([]byte, *Issue) {
+	data, err := os.ReadFile(snapshot.path)
+	if err != nil {
+		issue := newIssue(IssueUnreadableRecord, snapshot.path, &id, "cannot read metadata", errors.Join(ErrUnreadableRecord, err))
+		return nil, &issue
+	}
+	if mutation := validateSnapshot(snapshot, &id); mutation != nil {
+		return nil, mutation
+	}
+	return data, nil
 }
 
 func parseUseDeclarations(path string, id PackageID, value string) ([]UseDeclaration, []Issue) {

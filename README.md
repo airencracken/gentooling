@@ -125,6 +125,24 @@ effective USE, declared IUSE, EAPI, and dependency metadata. Consumers can
 validate installed state without combining it with newer repository
 constraints.
 
+Set `InstalledOptions.AcceptEAPI` when interpreting package metadata.
+The callback receives the identifier with at most one final LF removed.
+Use exact matches and allow concurrent calls. For example, a consumer
+that understands three EAPIs can use
+
+```go
+inventory, err := gentooling.ReadInstalled(ctx, paths, gentooling.InstalledOptions{
+    Integrity: gentooling.RequireComplete,
+    AcceptEAPI: func(id string) bool {
+        return id == "7" || id == "8" || id == "9"
+    },
+})
+```
+
+A rejection produces an `IssueInvalidMetadata` on the EAPI path before
+opening slot, repository, dependency or file list data. Strict mode also
+returns `ErrIncompleteEvidence`. Omit the filter to inspect raw inventory.
+
 Kernel requirement discovery and evaluation never source an ebuild or eclass.
 The evaluated API follows bounded static wrapper calls and computes variable
 state at each `linux-info_pkg_setup` or `check_extra_config` invocation. It
