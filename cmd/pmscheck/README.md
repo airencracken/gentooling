@@ -317,3 +317,21 @@ conjunction is satisfied. Both Python libraries required BSD in that
 case. In `|| ( a? ( MIT ) BSD )` the disabled conditional itself is a
 direct child, so BSD is required. These examples are chosen to reveal
 differences. They do not measure how often these shapes occur in a tree.
+
+## Profile selection and stable USE rules
+
+`go run ./cmd/pmscheck -op profile-policy -export` emits 18 disposable
+two-repository cases per edition. The first 16,942 IDs remain unchanged.
+The first three arguments are the case name, KEYWORDS and IUSE for
+`cat/pkg-1:0::gentoo`. Remaining arguments use the same file and link
+records as `tree`. Configure repositories `base` and `gentoo` at their
+respective directories below the temporary root and select the supplied
+`etc/portage/make.profile` link. The Go helper `pmscheck.MakePolicy`
+accepts only exact catalog entries and returns a directory owned by the
+caller. Remove it after each test.
+
+Report `reject` for an unsupported profile EAPI. For an accepted version,
+report the ordered system set, whether a stable keyword is required and
+the sorted enabled flags within the supplied IUSE. For example,
+`system=cat/base,cat/leaf stable=true use=base,drop,forced,restored,stable`.
+Compare all 54 results with `go run ./cmd/pmscheck -op profile-policy -- /path/to/adapter`.

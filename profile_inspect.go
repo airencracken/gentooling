@@ -57,20 +57,30 @@ func InspectProfile(ctx context.Context, paths SystemPaths, selector string) (Pr
 	if err != nil {
 		return ProfileInspection{}, err
 	}
+	var profile Profile
 	if selector == "" || selector == "active" {
-		profile, err := ReadProfile(ctx, paths)
+		profile, err = ReadProfile(ctx, paths)
+	} else {
+		var path string
+		path, err = resolveProfileSelector(paths, selector)
 		if err != nil {
 			return ProfileInspection{}, err
 		}
-		return inspectLoadedProfile(ctx, profile)
+		profile, err = ReadProfileDirectory(ctx, paths, path)
 	}
-	path, err := resolveProfileSelector(paths, selector)
 	if err != nil {
 		return ProfileInspection{}, err
 	}
-	profile, err := ReadProfileDirectory(ctx, paths, path)
+	// Keep inspection's one entry per directory and raw contributions.
+	// Validate every owner before interpreting the selected policy.
+	roots, err := profileRepositories(profile.ActivePath, paths.Repositories)
 	if err != nil {
 		return ProfileInspection{}, err
+	}
+	for _, dir := range profile.Directories {
+		if _, err := effectiveProfileEAPI(dir, roots); err != nil {
+			return ProfileInspection{}, err
+		}
 	}
 	return inspectLoadedProfile(ctx, profile)
 }

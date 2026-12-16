@@ -68,7 +68,7 @@ func validVector(row vector) bool {
 	switch row.Op {
 	case "eapi-header":
 		valid = len(row.Args) == 1 && headerValue.MatchString(row.Want)
-	case "tree":
+	case "tree", "profile-policy":
 		valid = len(row.Args) > 1 && row.Want != ""
 	case "profile-stack":
 		valid = validProfileVector(row)
@@ -105,6 +105,11 @@ func readTrials(input io.Reader) ([]trial, error) {
 		if t.ID <= last || (t.EAPI != "7" && t.EAPI != "8" && t.EAPI != "9") ||
 			t.Op == "eclass" && t.EAPI != "9" || !validVector(vector{t.Section, t.Op, t.Args, t.Want}) {
 			return nil, fmt.Errorf("invalid comparison record %d", len(tests)+1)
+		}
+		if t.Op == "profile-policy" {
+			if _, ok := pmscheck.MatchPolicy(t.EAPI, t.Args); !ok {
+				return nil, fmt.Errorf("unknown policy case %d", t.ID)
+			}
 		}
 		if t.Op == "tree" {
 			if _, ok := pmscheck.MatchTree(t.EAPI, t.Args); !ok {
@@ -176,6 +181,11 @@ func cases(data []byte) ([]trial, error) {
 			tests = append(tests, trial{request{len(tests) + 1, api, "required-use", args}, tc.Section, strconv.FormatBool(tc.Want)})
 		}
 	}
+	for _, api := range []string{"7", "8", "9"} {
+		for _, tc := range pmscheck.PolicyCases(api) {
+			tests = append(tests, trial{request{len(tests) + 1, api, "profile-policy", tc.Args}, tc.Section, tc.Want})
+		}
+	}
 	return tests, nil
 }
 
@@ -186,6 +196,8 @@ func evaluate(r request) (string, error) {
 	switch r.Op {
 	case "eapi-header":
 		return gentooling.ReadEbuildEAPI(strings.NewReader(r.Args[0]))
+	case "profile-policy":
+		return policyAnswer(r)
 	case "tree":
 		return treeAnswer(r)
 	case "profile-stack":

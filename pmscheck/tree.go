@@ -75,11 +75,15 @@ func MakeTree(api string, args []string) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("unknown repository fixture")
 	}
+	return makeFixture(tc.Args[1:])
+}
+
+func makeFixture(records []string) (string, error) {
 	root, err := os.MkdirTemp("", "pms-tree-")
 	if err != nil {
 		return "", err
 	}
-	for _, record := range tc.Args[1:] {
+	for _, record := range records {
 		parts := strings.SplitN(record, ":", 3)
 		path := filepath.Join(root, parts[1])
 		if err = os.MkdirAll(filepath.Dir(path), 0700); err == nil {

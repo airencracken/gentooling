@@ -194,7 +194,7 @@ func appendLocalProfile(ctx context.Context, profile *Profile, path string) erro
 	if err != nil {
 		return err
 	}
-	if level == "9" {
+	if LookupEAPI(level).StableDefaults {
 		if err := layer.readStableDefaults(ctx); err != nil {
 			return err
 		}

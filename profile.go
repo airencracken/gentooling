@@ -177,7 +177,7 @@ func collectProfile(ctx context.Context, path string, repositories map[string]st
 		if err != nil {
 			return err
 		}
-		if level == "9" {
+		if LookupEAPI(level).StableDefaults {
 			if err := layer.readStableDefaults(ctx); err != nil {
 				return err
 			}

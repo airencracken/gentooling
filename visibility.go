@@ -84,7 +84,7 @@ func (config EffectiveConfig) EvaluateVisibility(ctx context.Context, candidate 
 		return VisibilityResult{}, err
 	}
 	architecture := config.Variables["ARCH"]
-	if architecture == "" || !validKeyword(architecture) {
+	if !ValidKeywordName(architecture) {
 		return VisibilityResult{}, fmt.Errorf("%w: effective ARCH is empty or invalid", ErrInvalidData)
 	}
 	result := VisibilityResult{
@@ -92,8 +92,7 @@ func (config EffectiveConfig) EvaluateVisibility(ctx context.Context, candidate 
 		Status: VisibilityVisible, Visible: true,
 	}
 	for _, raw := range candidate.Keywords {
-		keyword := strings.TrimPrefix(raw, "-")
-		if keyword != "*" && !validKeyword(keyword) {
+		if !ValidPackageKeyword(raw) {
 			return VisibilityResult{}, fmt.Errorf("%w: package keyword %q", ErrInvalidData, raw)
 		}
 	}
@@ -155,8 +154,8 @@ func (config EffectiveConfig) EvaluateVisibility(ctx context.Context, candidate 
 		}
 	}
 	result.AcceptedKeywords = accepted
-	result.Stable = containsString(result.PackageKeywords, architecture)
-	keywordAccepted := keywordPolicyAccepts(result.PackageKeywords, accepted)
+	keywordAccepted, stable := EvaluateKeywords(result.PackageKeywords, accepted)
+	result.Stable = stable
 	if result.Visible && !keywordAccepted {
 		result.Visible = false
 		if hasArchitectureKeyword(result.PackageKeywords, architecture) {
@@ -180,22 +179,6 @@ func visibilityRuleError(atom string, source PolicySource, err error) error {
 	return fmt.Errorf("%w: visibility atom %q at %s:%d: %v", ErrInvalidData, atom, source.Path, source.Line, err)
 }
 
-func keywordPolicyAccepts(keywords, accepted []string) bool {
-	for _, allow := range accepted {
-		if allow == "**" {
-			return true
-		}
-		for _, keyword := range keywords {
-			if allow == keyword ||
-				allow == "*" && !strings.HasPrefix(keyword, "~") ||
-				allow == "~*" && strings.HasPrefix(keyword, "~") {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 func hasArchitectureKeyword(keywords []string, architecture string) bool {
 	return containsString(keywords, architecture) || containsString(keywords, "~"+architecture)
 }
@@ -203,6 +186,10 @@ func hasArchitectureKeyword(keywords []string, architecture string) bool {
 func applyKeywordTokens(previous, changes []string) []string {
 	result := append([]string(nil), previous...)
 	for _, raw := range changes {
+		// In KEYWORDS, -* applies only to unlisted architectures.
+		if raw == "-*" {
+			continue
+		}
 		enabled := !strings.HasPrefix(raw, "-")
 		result = applyKeywordChange(result, strings.TrimPrefix(raw, "-"), enabled)
 	}
@@ -238,21 +225,6 @@ func containsString(values []string, target string) bool {
 		}
 	}
 	return false
-}
-
-func validKeyword(value string) bool {
-	value = strings.TrimPrefix(value, "~")
-	if value == "" {
-		return false
-	}
-	for index := range len(value) {
-		character := value[index]
-		if !(character >= 'a' && character <= 'z' || character >= '0' && character <= '9' ||
-			character == '_' || character == '-') {
-			return false
-		}
-	}
-	return true
 }
 
 func configKeywordChanges(assignments []configValue) []KeywordChange {

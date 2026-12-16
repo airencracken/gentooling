@@ -25,7 +25,7 @@ func effectiveProfileEAPI(path string, repositories map[string]string) (string, 
 	if err != nil {
 		return "", err
 	}
-	if top != "9" {
+	if !LookupEAPI(top).InheritProfileEAPI {
 		top = "0"
 	}
 	return readProfileEAPI(path, top)

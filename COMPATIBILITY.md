@@ -168,3 +168,13 @@ or terminal styling. Applications own their serialized report contracts.
 defaults before local `etc/portage/repos.conf` entries. Later sections
 override individual keys. The reported source tracks the active location.
 Leave `ShippedReposConf` empty for a standalone custom configuration.
+
+### Profile stability
+
+`VisibilityResult.Stable` now reports whether admitting a version requires
+a stable keyword. For the literal host keyword, inspect `PackageKeywords`.
+`EvaluateKeywords` accepts the ebuild tokens and the final accepted list.
+In ebuild metadata `-*` leaves listed architectures intact. In user
+policy it resets earlier acceptance. Profile inspection rejects unknown
+EAPIs in any selected layer, including the owning repository. The graph
+reader remains available for diagnosis.
