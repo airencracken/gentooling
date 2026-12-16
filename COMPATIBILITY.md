@@ -195,3 +195,6 @@ For source phase entry, use `pmscheck.WorkingDirectoryCases` and the
 
 For weak and strong blockers, use `pmscheck.BlockCases` and the
 [portable solver scenarios](cmd/pmscheck/README.md#block-operators).
+
+For installer availability during standalone removal, replay
+[`pmscheck.RemovalToolCases`](cmd/pmscheck/README.md#standalone-removal).

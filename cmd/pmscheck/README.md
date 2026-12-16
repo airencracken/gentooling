@@ -410,3 +410,19 @@ can satisfy the PMS. Inspect the selected alternative and final installed
 set independently. For `absent_before` check that the old version is gone
 before the requesting package enters that phase. An omitted deadline
 permits overlap during the transaction.
+
+## Standalone removal
+
+Run `go run ./cmd/pmsremove > removal.jsonl`. Use a fresh disposable
+native system for each row, with the same host and target. Install the
+two included recipes, `app-misc/pms-tool` first, then `app-misc/pms-client`.
+Check that the trace in `var/tmp/pms-removal-trace` records two successful
+installer calls. If `remove_tool` is true, unmerge the tool now. In a
+separate transaction unmerge the client. Compare all four trace lines
+with the row, including the final newline, and confirm the client record
+and payload are gone.
+
+The two install hooks require the executable. Both removal hooks query
+the host database and run the tool only when present. A missing provider
+is different from a provider with a broken executable. The fixture fails
+on the latter. EAPI 7 has no IDEPEND.
