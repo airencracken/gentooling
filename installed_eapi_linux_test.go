@@ -36,3 +36,40 @@ func TestInstalledEAPIFilterReadOrder(t *testing.T) {
 		}
 	}
 }
+
+// Reverse dependency queries need the full inventory, but only a selected
+// package can contribute module paths to the final report.
+func TestInstalledSelectiveContents(t *testing.T) {
+	root := t.TempDir()
+	writeInstalled(t, root, "cat/target-1", nil)
+	consumer := writeInstalled(t, root, "cat/consumer-1", map[string]string{"RDEPEND": "cat/target"})
+	fd, err := syscall.InotifyInit1(syscall.IN_NONBLOCK | syscall.IN_CLOEXEC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(fd)
+	if _, err := syscall.InotifyAddWatch(fd, filepath.Join(consumer, "CONTENTS"), syscall.IN_OPEN); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ enabled, all bool }{{false, false}, {true, false}, {true, true}} {
+		opts := InstalledOptions{Integrity: RequireComplete, IncludeContents: tc.enabled}
+		if !tc.all {
+			opts.ContentsFor = func(id PackageID) bool {
+				return id.CP() == "cat/target" && id.Repository == "gentoo" && id.Slot == "0" && id.Subslot == "1"
+			}
+		}
+		got, err := ReadInstalled(t.Context(), SystemPaths{VDB: root}, opts)
+		if err != nil || len(got.Packages) != 2 {
+			t.Fatalf("inventory: %v, %v", got, err)
+		}
+		a, b := got.Packages[0], got.Packages[1]
+		if a.Dependencies.RDepend != "cat/target" || (a.Contents != "") != tc.all || (b.Contents != "") != tc.enabled {
+			t.Errorf("wrong projection for %+v: %+v", tc, got.Packages)
+		}
+		var buf [4096]byte
+		n, err := syscall.Read(fd, buf[:])
+		if tc.all && (err != nil || n <= 0) || !tc.all && !errors.Is(err, syscall.EAGAIN) {
+			t.Errorf("consumer CONTENTS open for %+v: %d, %v", tc, n, err)
+		}
+	}
+}

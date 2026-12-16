@@ -204,6 +204,13 @@ effective USE, declared IUSE, EAPI, and dependency metadata. Consumers can
 validate installed state without combining it with newer repository
 constraints.
 
+To inspect module ownership for one package while retaining all reverse
+dependencies, set `IncludeContents: true` and supply a concurrent-safe
+`ContentsFor` predicate over package IDs. Other records keep their
+dependency fields and an empty `Contents` string. Every committed record
+still requires a regular `CONTENTS` file. Omit the predicate to read every
+file list.
+
 Set `InstalledOptions.AcceptEAPI` when interpreting package metadata.
 The callback receives the identifier with at most one final LF removed.
 Use exact matches and allow concurrent calls. For example, a consumer

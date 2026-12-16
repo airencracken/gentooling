@@ -119,6 +119,9 @@ type InstalledInventory struct {
 type InstalledOptions struct {
 	Integrity       IntegrityMode
 	IncludeContents bool
+	// ContentsFor narrows IncludeContents to specific installed identities.
+	// Other records retain their dependency metadata. Calls may be concurrent.
+	ContentsFor func(PackageID) bool
 	// Workers bounds concurrent record reads. Zero chooses a safe runtime-based
 	// default. Negative values are invalid.
 	Workers int
@@ -422,7 +425,9 @@ func readInstalledRecord(dir string, id PackageID, options InstalledOptions) (In
 			return InstalledPackage{}, []Issue{issue}, nil, false
 		}
 	}
-	if options.IncludeContents {
+	slot, subslot := splitSlot(values["SLOT"])
+	id.Slot, id.Subslot, id.Repository = slot, subslot, values["repository"]
+	if options.IncludeContents && (options.ContentsFor == nil || options.ContentsFor(id)) {
 		value, snapshot, issue := readRegularFile(filepath.Join(dir, "CONTENTS"), id, true)
 		if issue != nil {
 			return InstalledPackage{}, []Issue{*issue}, nil, false
@@ -431,8 +436,6 @@ func readInstalledRecord(dir string, id PackageID, options InstalledOptions) (In
 		snapshots = append(snapshots, snapshot)
 	}
 
-	slot, subslot := splitSlot(values["SLOT"])
-	id.Slot, id.Subslot, id.Repository = slot, subslot, values["repository"]
 	var issues []Issue
 	optional := func(name string) string {
 		value, snapshot, issue := readRegularFile(filepath.Join(dir, name), id, false)

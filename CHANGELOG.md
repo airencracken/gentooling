@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Limit `CONTENTS` reads with `InstalledOptions.ContentsFor` while
+  preserving the full installed dependency inventory.
 - Limit repository reads to a category or package with `CandidateOptions`.
   Filter by exact EAPI before using a candidate's metadata.
 - Filter installed packages with `InstalledOptions.AcceptEAPI` before
