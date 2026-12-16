@@ -294,14 +294,22 @@ method takes no EAPI argument. The two syntax operations are separate
 and require an adapter that checks declarations.
 
 On December 16, 2026 these were the counts matching the tables across
-EAPIs 7, 8 and 9. Each operation uses eight expression shapes. The
-required USE cases vary five flags across all three operators. License
-cases vary two USE flags and acceptance of three license names.
+EAPIs 7, 8 and 9. The [USE tables](../../pmscheck/use.go) vary five flags across eight
+expressions and three operators. An additional 24 controls per edition
+remove the parentheses around `a? ( b )` in `( a? ( b ) ) c` and vary
+`a b c`. The first 16,870 exported cases keep their IDs. License cases
+vary two USE flags and acceptance of three license names.
 
 | Operation | Cases | Gentooling | Arise | Portage 3.0.82.2 | pkgcore 0.12.47 |
 |---|---:|---:|---:|---:|---:|
-| `required-use` | 2,304 | 2,304 | 2,304 | 2,208 | 2,010 |
+| `required-use` | 2,376 | 2,376 | 2,376 | 2,280 | 2,076 |
 | `license-match` | 768 | 768 | 768 | 732 | 708 |
+
+For Go tests, combine `pmscheck.UseChoices()` and `pmscheck.DirectUseChoices()`.
+`Matched` gives the expected number of matching immediate children.
+With only `c` enabled, `^^ ( a? ( b ) c )` has one match and
+`^^ ( ( a? ( b ) ) c )` has two. With no flags enabled the counts
+are zero and one. Only the direct inactive conditional drops out.
 
 The [immediate-child rule](https://projects.gentoo.org/pms/9/pms.html#x1-780008.2.3)
 matters for `|| ( ( a? ( MIT ) ) BSD )`. When `a` is off, the explicit

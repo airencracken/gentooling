@@ -170,6 +170,12 @@ func cases(data []byte) ([]trial, error) {
 			tests = append(tests, trial{request{len(tests) + 1, api, "eapi-header", []string{tc.Source}}, "7.3.1", tc.Want})
 		}
 	}
+	for _, api := range []string{"7", "8", "9"} {
+		for _, tc := range pmscheck.DirectUseChoices() {
+			args := []string{tc.Expression, tc.IUSE, tc.Use}
+			tests = append(tests, trial{request{len(tests) + 1, api, "required-use", args}, tc.Section, strconv.FormatBool(tc.Want)})
+		}
+	}
 	return tests, nil
 }
 

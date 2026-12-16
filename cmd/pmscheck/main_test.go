@@ -38,7 +38,7 @@ func TestPortableSuite(t *testing.T) {
 		}
 		counts[test.EAPI]++
 	}
-	if counts["7"] != 5491 || counts["8"] != 5491 || counts["9"] != 5888 {
+	if counts["7"] != 5515 || counts["8"] != 5515 || counts["9"] != 5912 {
 		t.Fatal(counts)
 	}
 }
@@ -117,12 +117,12 @@ func TestEditionScope(t *testing.T) {
 		{"slot-match", "7", 50, "8.2.6.3"},
 		{"slot-match", "9", 50, "8.3.3"},
 		{"source-atom", "8", 47, ""},
-		{"required-use", "7", 768, ""},
+		{"required-use", "7", 792, ""},
 		{"license-match", "9", 256, ""},
 		{"license-files", "8", 44, "7.3"},
 		{"license-syntax", "7", 30, "8.2"},
 		{"required-use-syntax", "8", 30, "8.2"},
-		{"", "9", 5888, ""},
+		{"", "9", 5912, ""},
 	} {
 		var out bytes.Buffer
 		if err := run("", tc.op, tc.eapi, true, nil, &out); err != nil {

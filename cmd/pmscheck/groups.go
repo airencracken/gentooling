@@ -3,42 +3,25 @@ package main
 import (
 	"strconv"
 	"strings"
+
+	"github.com/airencracken/gentooling/pmscheck"
 )
 
-// Expected values are Boolean formulas over the inputs. They do not use
-// any parser. Keep the first eight shapes in sync with Arise's original
-// cross-manager comparison for a common baseline.
 func groupCases() []vector {
 	var rows []vector
 	add := func(section, op string, want bool, args ...string) {
 		rows = append(rows, vector{section, op, args, strconv.FormatBool(want)})
 	}
+	choices := make(map[string][]pmscheck.UseChoice)
+	for _, tc := range pmscheck.UseChoices() {
+		choices[tc.Use] = append(choices[tc.Use], tc)
+	}
 	for bits := range 32 {
-		a, b, c, d, e := bits&1 != 0, bits&2 != 0, bits&4 != 0, bits&8 != 0, bits&16 != 0
-		flags := selection(bits, "a", "b", "c", "d", "e")
-		for _, tc := range []struct {
-			terms   string
-			matches []bool
-		}{
-			{"a b !c", []bool{a, b, !c}},
-			{"a? ( b !c ) !b? ( d ) e", []bool{a && b && !c, !b && d, e}},
-			{"a? ( b ) !c? ( d e )", []bool{a && b, !c && d && e}},
-			{"( a b ) ( c !d ) e", []bool{a && b, c && !d, e}},
-			{"a? ( b? ( c ) ) d", []bool{a && (!b || c), d}},
-			{"( a? ( b ) ) c", []bool{!a || b, c}},
-			{"|| ( a b ) ^^ ( c d ) !e", []bool{a || b, c != d, !e}},
-			{"?? ( a b ) c? ( d ) !e", []bool{!a || !b, c && d, !e}},
-		} {
-			n := 0
-			for _, matched := range tc.matches {
-				if matched {
-					n++
-				}
-			}
-			add("8.2.3", "required-use", n > 0, "|| ( "+tc.terms+" )", "a b c d e", flags)
-			add("8.2.4", "required-use", n == 1, "^^ ( "+tc.terms+" )", "a b c d e", flags)
-			add("8.2.5", "required-use", n <= 1, "?? ( "+tc.terms+" )", "a b c d e", flags)
+		// Preserve the interleaved USE and license IDs from the first export.
+		for _, tc := range choices[selection(bits, "a", "b", "c", "d", "e")] {
+			add(tc.Section, "required-use", tc.Want, tc.Expression, tc.IUSE, tc.Use)
 		}
+		a, b, c, d, e := bits&1 != 0, bits&2 != 0, bits&4 != 0, bits&8 != 0, bits&16 != 0
 		use, accepted := selection(bits, "a", "b"), selection(bits>>2, "MIT", "BSD", "ISC")
 		for _, tc := range []struct {
 			section, expr string
