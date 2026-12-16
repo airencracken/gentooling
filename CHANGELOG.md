@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Share name validation between installed identities and atoms. Reject
+  invalid first characters, nested versions and empty subslots. Accept
+  package names ending in a hyphen.
+- Compare unbounded revisions and match wildcards at component boundaries.
+  Use `RevisionText()` for the original digits. The existing integer field
+  saturates at the platform maximum.
+- Add [portable PMS identity tests](cmd/pmscheck/README.md) and JSON Lines export.
+
 ## v0.11.1
 
 - Applies USE resets and profile force/mask removals without retaining stale

@@ -62,7 +62,7 @@ func (config EffectiveConfig) EvaluateUse(ctx context.Context, packageContext Pa
 	decisions := make(map[string]*UseDecision, len(packageContext.DeclaredUse))
 	declared := make(map[string]bool, len(packageContext.DeclaredUse))
 	for _, declaration := range packageContext.DeclaredUse {
-		if !validUseName(declaration.Name) || declared[declaration.Name] {
+		if !ValidUseName(declaration.Name) || declared[declaration.Name] {
 			return UseEvaluation{}, fmt.Errorf("%w: invalid or duplicate IUSE declaration %q", ErrInvalidData, declaration.Name)
 		}
 		declared[declaration.Name] = true

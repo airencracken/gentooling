@@ -2,8 +2,6 @@ package gentooling
 
 import (
 	"fmt"
-	"math/big"
-	"regexp"
 	"strconv"
 	"strings"
 )
@@ -34,8 +32,7 @@ const (
 // Version is a parsed Gentoo package version.
 type Version struct {
 	Raw      string
-	Revision int
-	base     string
+	Revision int // Saturates at the largest int. RevisionText preserves all digits.
 }
 
 // UseDependency is one USE constraint attached to an atom.
@@ -68,16 +65,6 @@ type UseState struct {
 	Declared map[string]bool
 	Caller   map[string]bool
 }
-
-var (
-	atomCategoryPattern = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9+_.-]*$`)
-	atomPackagePattern  = regexp.MustCompile(`^[A-Za-z0-9+_][A-Za-z0-9+_.-]*$`)
-	atomRepoPattern     = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_-]*$`)
-	atomSlotPattern     = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9+_.-]*$`)
-	atomVersionPattern  = regexp.MustCompile(`^[0-9]+(?:\.[0-9]+)*[a-z]?(?:_(?:alpha|beta|pre|rc|p)[0-9]*)*(?:-r[0-9]+)?$`)
-	versionSplitPattern = regexp.MustCompile(`^([0-9]+(?:\.[0-9]+)*)([a-z]?)(.*)$`)
-	suffixPattern       = regexp.MustCompile(`^_(alpha|beta|pre|rc|p)([0-9]*)(.*)$`)
-)
 
 // ParseAtom parses a package dependency atom. A version requires an operator.
 func ParseAtom(raw string) (Atom, error) {
@@ -117,19 +104,16 @@ func ParsePackageVersion(raw string) (Atom, error) {
 
 // ParseVersion parses a Gentoo version.
 func ParseVersion(raw string) (*Version, error) {
-	if !atomVersionPattern.MatchString(raw) {
+	if !validVersion(raw) {
 		return nil, fmt.Errorf("%w: version %q", ErrInvalidData, raw)
 	}
 	revision := 0
-	base := raw
 	if index := strings.LastIndex(raw, "-r"); index >= 0 {
-		parsed, err := strconv.Atoi(raw[index+2:])
-		if err != nil {
-			return nil, fmt.Errorf("%w: version %q revision", ErrInvalidData, raw)
-		}
-		revision, base = parsed, raw[:index]
+		// Syntax was checked above, so the only possible error is range.
+		parsed, _ := strconv.ParseInt(raw[index+2:], 10, strconv.IntSize)
+		revision = int(parsed)
 	}
-	return &Version{Raw: raw, Revision: revision, base: base}, nil
+	return &Version{Raw: raw, Revision: revision}, nil
 }
 
 func parseAtom(raw string, allowBareVersion bool) (Atom, error) {
@@ -166,7 +150,7 @@ func parseAtom(raw string, allowBareVersion bool) (Atom, error) {
 	}
 	if repoAt := strings.Index(raw, "::"); repoAt >= 0 {
 		result.Repo, raw = raw[repoAt+2:], raw[:repoAt]
-		if !atomRepoPattern.MatchString(result.Repo) || strings.Contains(raw, "::") {
+		if !ValidRepositoryName(result.Repo) || strings.Contains(raw, "::") {
 			return Atom{}, fmt.Errorf("%w: repository in atom", ErrInvalidData)
 		}
 	}
@@ -186,44 +170,37 @@ func parseAtom(raw string, allowBareVersion bool) (Atom, error) {
 			if strings.Contains(slot, "*") {
 				return Atom{}, fmt.Errorf("%w: invalid slot operator", ErrInvalidData)
 			}
-			result.Slot, result.Subslot, _ = strings.Cut(slot, "/")
-			if !atomSlotPattern.MatchString(result.Slot) ||
-				(result.Subslot != "" && !atomSlotPattern.MatchString(result.Subslot)) ||
-				strings.Count(slot, "/") > 1 {
+			var subslot bool
+			result.Slot, result.Subslot, subslot = strings.Cut(slot, "/")
+			if !ValidSlotName(result.Slot) ||
+				(subslot && !ValidSlotName(result.Subslot)) {
 				return Atom{}, fmt.Errorf("%w: slot in atom", ErrInvalidData)
 			}
 		}
 	}
 	category, packageVersion, found := strings.Cut(raw, "/")
-	if !found || category == "." || category == ".." || !atomCategoryPattern.MatchString(category) {
+	if !found || !ValidCategoryName(category) {
 		return Atom{}, fmt.Errorf("%w: category in atom", ErrInvalidData)
 	}
 	result.Category = category
-	result.Package = packageVersion
-	for index := 0; index < len(packageVersion)-1; index++ {
-		if packageVersion[index] != '-' || !asciiDigit(packageVersion[index+1]) {
-			continue
-		}
-		versionRaw := packageVersion[index+1:]
-		glob := strings.HasSuffix(versionRaw, "*")
-		if glob {
-			versionRaw = strings.TrimSuffix(versionRaw, "*")
-		}
-		version, err := ParseVersion(versionRaw)
-		if err != nil {
-			continue
-		}
-		result.Package, result.Version = packageVersion[:index], version
-		if glob {
-			if result.Op != OpEq {
-				return Atom{}, fmt.Errorf("%w: version wildcard requires = operator", ErrInvalidData)
-			}
-			result.Op = OpEqGlob
-		}
-		break
-	}
-	if !atomPackagePattern.MatchString(result.Package) || strings.HasSuffix(result.Package, "-") {
+	pf, glob := strings.CutSuffix(packageVersion, "*")
+	name, version := splitVersion(pf)
+	if !ValidPackageName(name) {
 		return Atom{}, fmt.Errorf("%w: package in atom", ErrInvalidData)
+	}
+	result.Package = name
+	if glob {
+		if result.Op != OpEq || version == "" {
+			return Atom{}, fmt.Errorf("%w: wildcard requires = and a version", ErrInvalidData)
+		}
+		result.Op = OpEqGlob
+	}
+	if version != "" {
+		var err error
+		result.Version, err = ParseVersion(version)
+		if err != nil {
+			return Atom{}, err
+		}
 	}
 	if result.Op != OpNone && result.Version == nil {
 		return Atom{}, fmt.Errorf("%w: atom operator requires a version", ErrInvalidData)
@@ -261,7 +238,7 @@ func parseUseDependencies(raw string) ([]UseFlag, error) {
 			item.Default = &value
 			token = token[:len(token)-3]
 		}
-		if token == "" || !validUseName(token) || seen[token] ||
+		if token == "" || !ValidUseName(token) || seen[token] ||
 			item.Negated && !item.Conditional && !item.Equal ||
 			!item.Enabled && (item.Conditional || item.Equal) {
 			return nil, fmt.Errorf("%w: USE dependency %q", ErrInvalidData, original)
@@ -270,17 +247,6 @@ func parseUseDependencies(raw string) ([]UseFlag, error) {
 		result = append(result, item)
 	}
 	return result, nil
-}
-
-func validUseName(value string) bool {
-	for index := range len(value) {
-		character := value[index]
-		if !(character >= 'A' && character <= 'Z' || character >= 'a' && character <= 'z' ||
-			character >= '0' && character <= '9' || strings.ContainsRune("+_-@", rune(character))) {
-			return false
-		}
-	}
-	return value != ""
 }
 
 // Compare returns -1, 0, or 1 using Gentoo package version ordering.
@@ -294,130 +260,10 @@ func (version *Version) Compare(other *Version) int {
 	if other == nil {
 		return 1
 	}
-	left := parseVersionParts(*version)
-	right := parseVersionParts(*other)
-	maximum := len(left.numbers)
-	if len(right.numbers) > maximum {
-		maximum = len(right.numbers)
+	if order := compareBase(version, other, false); order != 0 {
+		return order
 	}
-	for index := 0; index < maximum; index++ {
-		a, b := "0", "0"
-		if index < len(left.numbers) {
-			a = left.numbers[index]
-		}
-		if index < len(right.numbers) {
-			b = right.numbers[index]
-		}
-		if index > 0 && (strings.HasPrefix(a, "0") || strings.HasPrefix(b, "0")) {
-			width := len(a)
-			if len(b) > width {
-				width = len(b)
-			}
-			a, b = a+strings.Repeat("0", width-len(a)), b+strings.Repeat("0", width-len(b))
-		}
-		if compared := compareNumeric(a, b); compared != 0 {
-			return compared
-		}
-	}
-	if len(left.numbers) != len(right.numbers) {
-		return compareInt(len(left.numbers), len(right.numbers))
-	}
-	if left.letter != right.letter {
-		if left.letter < right.letter {
-			return -1
-		}
-		return 1
-	}
-	maximum = len(left.suffixes)
-	if len(right.suffixes) > maximum {
-		maximum = len(right.suffixes)
-	}
-	for index := 0; index < maximum; index++ {
-		a, b := versionSuffix{kind: "", number: "0"}, versionSuffix{kind: "", number: "0"}
-		if index < len(left.suffixes) {
-			a = left.suffixes[index]
-		}
-		if index < len(right.suffixes) {
-			b = right.suffixes[index]
-		}
-		if suffixRank(a.kind) != suffixRank(b.kind) {
-			return compareInt(suffixRank(a.kind), suffixRank(b.kind))
-		}
-		if compared := compareNumeric(a.number, b.number); compared != 0 {
-			return compared
-		}
-	}
-	return compareInt(version.Revision, other.Revision)
-}
-
-type versionSuffix struct{ kind, number string }
-type versionParts struct {
-	numbers  []string
-	letter   string
-	suffixes []versionSuffix
-}
-
-func parseVersionParts(version Version) versionParts {
-	base := version.base
-	if base == "" {
-		parsed, _ := ParseVersion(version.Raw)
-		base = parsed.base
-	}
-	match := versionSplitPattern.FindStringSubmatch(base)
-	if len(match) == 0 {
-		return versionParts{}
-	}
-	result := versionParts{numbers: strings.Split(match[1], "."), letter: match[2]}
-	remaining := match[3]
-	for remaining != "" {
-		suffix := suffixPattern.FindStringSubmatch(remaining)
-		if len(suffix) == 0 {
-			break
-		}
-		number := suffix[2]
-		if number == "" {
-			number = "0"
-		}
-		result.suffixes = append(result.suffixes, versionSuffix{kind: suffix[1], number: number})
-		remaining = suffix[3]
-	}
-	return result
-}
-
-func suffixRank(value string) int {
-	switch value {
-	case "alpha":
-		return -4
-	case "beta":
-		return -3
-	case "pre":
-		return -2
-	case "rc":
-		return -1
-	case "":
-		return 0
-	case "p":
-		return 1
-	default:
-		return 2
-	}
-}
-
-func compareNumeric(left, right string) int {
-	a, b := new(big.Int), new(big.Int)
-	a.SetString(left, 10)
-	b.SetString(right, 10)
-	return a.Cmp(b)
-}
-
-func compareInt(left, right int) int {
-	if left < right {
-		return -1
-	}
-	if left > right {
-		return 1
-	}
-	return 0
+	return compareNumeric(version.RevisionText(), other.RevisionText())
 }
 
 // Matches reports whether a package and its USE state satisfy the atom.
@@ -450,9 +296,9 @@ func (atom Atom) Matches(packageID PackageID, use UseState) (bool, error) {
 		case OpGtEq:
 			matched = comparison >= 0
 		case OpTilde:
-			matched = candidate.base == atom.Version.base
+			matched = compareBase(candidate, atom.Version, false) == 0
 		case OpEqGlob:
-			matched = strings.HasPrefix(candidate.Raw, atom.Version.Raw)
+			matched = comparison == 0 || (!strings.Contains(atom.Version.Raw, "-r") && compareBase(candidate, atom.Version, true) == 0)
 		default:
 			return false, fmt.Errorf("%w: version without operator", ErrInvalidData)
 		}

@@ -43,3 +43,28 @@ rebuild state is evaluated only against an explicit target release.
 Candidate visibility and USE evaluation performed through `SystemSnapshot` is
 bound to the candidates and policy retained in that stabilized snapshot. It
 never performs an implicit live repository lookup.
+
+## Identity parsing changes
+
+Callers should handle `ErrInvalidData` for dotted package names, leading
+plus signs in package names, package or repository names ending in a version,
+and USE names starting with punctuation. A trailing hyphen is legal in
+a package name. Do not split an identity at the first hyphen followed by
+a digit. Use `ParsePackageID` to get both fields.
+
+Version constraints now use component comparisons. For example, `5.2*`
+can match `5.2.1` and excludes `5.22`. Tilde ignores the revision and
+compares the base using PMS ordering. Use `Compare` for comparisons,
+including revisions larger than an int. `RevisionText` preserves leading
+zeros and returns `"0"` for an omitted revision.
+
+On a Ryzen 7 PRO 4750U with GOMAXPROCS=1, the median time to parse
+`dev-libs/foo-1.2_rc3-r2` fell from 696 ns to 72 ns compared with
+0f49507. A synthetic package name with 128 repeated `x-1-` segments fell
+from 448 µs to 564 ns. Checking the last possible version boundary avoids
+repeated scans of increasingly long prefixes.
+
+To repeat, run `GOMAXPROCS=1 go test -run '^$' -bench BenchmarkPMSIdentity -benchtime=200ms -benchmem .`
+with the same benchmark function in both trees. Alternate order, discard
+one warmup per tree and compare the medians of seven samples. Timings
+cover parsing one identity in memory.
