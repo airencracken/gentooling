@@ -65,6 +65,14 @@ func ReadRepositories(ctx context.Context, paths SystemPaths) ([]Repository, err
 		}
 		sections = append(sections, parsed...)
 	}
+	var scope RepositoryFiles
+	if len(sections) > 0 && paths.Root != "" && filepath.Clean(paths.Root) != "/" {
+		scope.Root, err = os.OpenRoot(paths.Root)
+		if err != nil {
+			return nil, err
+		}
+		defer scope.Root.Close()
+	}
 	defaults := make(map[string]string)
 	mainRepository := ""
 	byName := make(map[string]repositorySection)
@@ -132,7 +140,7 @@ func ReadRepositories(ctx context.Context, paths SystemPaths) ([]Repository, err
 		if repository.SyncDepth, err = repositoryDepth("sync-depth", values["sync-depth"]); err != nil {
 			return nil, fmt.Errorf("repository %s: %w", name, err)
 		}
-		repository.Masters, err = repositoryMasters(location)
+		repository.Masters, err = scope.Masters(location)
 		if err != nil {
 			return nil, err
 		}
@@ -258,9 +266,10 @@ func repositoryDepth(name, value string) (*int, error) {
 	return &depth, nil
 }
 
-func repositoryMasters(location string) ([]string, error) {
+// Masters reads the immediate masters in layout.conf, in lookup order.
+func (f RepositoryFiles) Masters(location string) ([]string, error) {
 	path := filepath.Join(location, "metadata", "layout.conf")
-	data, err := os.ReadFile(path)
+	data, err := f.ReadRegular(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -268,7 +277,8 @@ func repositoryMasters(location string) ([]string, error) {
 		return nil, fmt.Errorf("read repository layout %q: %w", path, err)
 	}
 	for _, raw := range strings.Split(string(data), "\n") {
-		key, value, found := strings.Cut(raw, "=")
+		line, _, _ := strings.Cut(raw, "#")
+		key, value, found := strings.Cut(line, "=")
 		if found && strings.TrimSpace(key) == "masters" {
 			return strings.Fields(strings.TrimSpace(value)), nil
 		}

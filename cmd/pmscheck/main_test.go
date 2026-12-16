@@ -38,7 +38,7 @@ func TestPortableSuite(t *testing.T) {
 		}
 		counts[test.EAPI]++
 	}
-	if counts["7"] != 5449 || counts["8"] != 5449 || counts["9"] != 5846 {
+	if counts["7"] != 5467 || counts["8"] != 5467 || counts["9"] != 5864 {
 		t.Fatal(counts)
 	}
 }
@@ -122,7 +122,7 @@ func TestEditionScope(t *testing.T) {
 		{"license-files", "8", 44, "7.3"},
 		{"license-syntax", "7", 30, "8.2"},
 		{"required-use-syntax", "8", 30, "8.2"},
-		{"", "9", 5846, ""},
+		{"", "9", 5864, ""},
 	} {
 		var out bytes.Buffer
 		if err := run("", tc.op, tc.eapi, true, nil, &out); err != nil {
@@ -218,5 +218,29 @@ func TestProfileStackReplay(t *testing.T) {
 		if validVector(vector{"5.3.1", "profile-stack", args, "value="}) {
 			t.Errorf("accepted %q", args)
 		}
+	}
+}
+
+func TestTreeReplay(t *testing.T) {
+	var exported bytes.Buffer
+	if err := run("", "tree", "", true, nil, &exported); err != nil {
+		t.Fatal(err)
+	}
+	tests, err := readTrials(&exported)
+	if err != nil || len(tests) != 54 {
+		t.Fatalf("trees: %d, %v", len(tests), err)
+	}
+	for _, tc := range tests {
+		if got, err := evaluate(tc.request); err != nil || got != tc.Want {
+			t.Errorf("%s/%s got %q, want %q (%v)", tc.EAPI, tc.Args[0], got, tc.Want, err)
+		}
+	}
+	bad := tests[0]
+	bad.Args = append(bad.Args, "file:../outside:forbidden")
+	if err := json.NewEncoder(&exported).Encode(bad); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readTrials(&exported); err == nil {
+		t.Fatal("accepted arbitrary file instruction")
 	}
 }

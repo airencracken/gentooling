@@ -26,6 +26,29 @@ The suite targets [PMS 7](https://projects.gentoo.org/pms/7/pms.html),
 resolver policy, ebuild execution, installed records, merging and recovery.
 Passing it cannot certify an entire package manager.
 
+## Repository layout
+
+Run `go run ./cmd/pmscheck -op tree -export > tree.jsonl` and replay
+with `go run ./cmd/pmscheck -cases tree.jsonl`. The [18 layouts](../../pmscheck/tree.go)
+per edition cover source discovery, linked directories and files, an
+intermediate link before `..`, category lists, masters and repository EAPIs.
+
+Each `tree` request starts with a case name. Split each remaining string
+at its first two colons. Create `file:path:contents` and `link:path:target`
+under a private empty directory, preserving relative link targets. Use
+only trusted fixtures. The runner accepts exact catalog inputs for replay.
+The selected tree is `repo`. If present, `master` supplies categories.
+Scan the tree and look up `cat/pkg` directly. Both must find the same
+versions in these examples. Report `unsupported` for an unsupported tree
+or master, otherwise `eapi=N` followed by sorted CPVs separated by single
+spaces. N is the selected repository's top-level EAPI, defaulting to 0.
+
+Go callers can use `pmscheck.TreeCases(api)` and `pmscheck.MakeTree(api, tc.Args)`.
+Remove the returned directory after the test. `RepositoryFiles.OpenRecipeTree`
+exposes the reader independently of the corpus. Supply an open `os.Root`
+for a mounted target to allow relative links within it and reject escapes
+and absolute links. The zero value follows host links normally.
+
 ## Profile stacking
 
 The [Go corpus](../../pmscheck/profile.go) supplies 91 independent examples
@@ -84,6 +107,7 @@ The answer is always a **string**. Send diagnostics to standard error.
 | Operation | Arguments | Answer |
 |---|---|---|
 | `category`, `package`, `slot`, `use`, `repository`, `eclass`, `license`, `keyword`, `eapi` | One bare name. Check spelling, independent of EAPI support or local configuration. A slot is one component. | `true` or `false` |
+| `tree` | Case name and filesystem records | Repository EAPI and CPVs, or `unsupported` |
 | `profile-stack` | Comparison mode, variable name and parent-first assignments as described above | `value=` followed by the observed value |
 | `cpv` | One category/package-version, without operators, slots or qualifiers | `true` or `false` |
 | `version` | One version string, optionally including a revision | `true` or `false` |

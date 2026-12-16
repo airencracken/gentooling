@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/airencracken/gentooling"
+	"github.com/airencracken/gentooling/pmscheck"
 )
 
 //go:embed identity.json
@@ -61,6 +62,8 @@ var sectionNumber = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
 func validVector(row vector) bool {
 	valid := row.Want == "true" || row.Want == "false"
 	switch row.Op {
+	case "tree":
+		valid = len(row.Args) > 1 && row.Want != ""
 	case "profile-stack":
 		valid = validProfileVector(row)
 	case "compare":
@@ -96,6 +99,11 @@ func readTrials(input io.Reader) ([]trial, error) {
 		if t.ID <= last || (t.EAPI != "7" && t.EAPI != "8" && t.EAPI != "9") ||
 			t.Op == "eclass" && t.EAPI != "9" || !validVector(vector{t.Section, t.Op, t.Args, t.Want}) {
 			return nil, fmt.Errorf("invalid comparison record %d", len(tests)+1)
+		}
+		if t.Op == "tree" {
+			if _, ok := pmscheck.MatchTree(t.EAPI, t.Args); !ok {
+				return nil, fmt.Errorf("unknown tree case %d", t.ID)
+			}
 		}
 		tests = append(tests, t)
 		last = t.ID
@@ -147,6 +155,9 @@ func cases(data []byte) ([]trial, error) {
 			}
 			tests = append(tests, trial{request{len(tests) + 1, api, row.Op, row.Args}, section, row.Want})
 		}
+		for _, tc := range pmscheck.TreeCases(api) {
+			tests = append(tests, trial{request{len(tests) + 1, api, "tree", tc.Args}, tc.Section, tc.Want})
+		}
 	}
 	return tests, nil
 }
@@ -156,6 +167,8 @@ func evaluate(r request) (string, error) {
 		return strconv.FormatBool(check(r.Args[0])), nil
 	}
 	switch r.Op {
+	case "tree":
+		return treeAnswer(r)
 	case "profile-stack":
 		return profileAnswer(r.Args), nil
 	case "required-use", "required-use-syntax":

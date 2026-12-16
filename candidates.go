@@ -46,6 +46,8 @@ type CandidateOptions struct {
 	// md5-cache (PMS 4). Links use the caller's filesystem namespace and
 	// can point outside the repository. The default rejects linked entries.
 	FollowRepositoryLinks bool
+	// Files confines repository reads when a mounted target is supplied.
+	Files RepositoryFiles
 
 	afterMetadataRead func(string)
 }
@@ -81,6 +83,14 @@ func ReadRepositoryCandidates(ctx context.Context, repositories []Repository, op
 	for _, repository := range repositories {
 		if !ValidRepositoryName(repository.Name) || !filepath.IsAbs(repository.Location) {
 			return CandidateInventory{}, fmt.Errorf("%w: candidate repository has invalid name or location: %q at %q", ErrInvalidData, repository.Name, repository.Location)
+		}
+		// Raw inventory may inspect unsupported trees. Policy-aware scans
+		// must reject an unsupported repository before opening its cache.
+		if options.AcceptEAPI != nil {
+			if _, err := options.Files.RepositoryEAPI(repository.Location); err != nil {
+				issues = append(issues, Issue{Code: IssueInvalidMetadata, Path: repository.Location, Message: err.Error(), Cause: err})
+				continue
+			}
 		}
 		discovered, discoveredIssues, err := candidateTasks(ctx, repository, options)
 		if err != nil {
@@ -163,9 +173,9 @@ func ReadRepositoryCandidates(ctx context.Context, repositories []Repository, op
 
 func (o CandidateOptions) cacheStat(path string) (os.FileInfo, error) {
 	if o.FollowRepositoryLinks {
-		return os.Stat(path)
+		return o.Files.Stat(path)
 	}
-	return os.Lstat(path)
+	return o.Files.Lstat(path)
 }
 
 func candidateTasks(ctx context.Context, repository Repository, options CandidateOptions) ([]candidateTask, []Issue, error) {
@@ -179,7 +189,7 @@ func candidateTasks(ctx context.Context, repository Repository, options Candidat
 		issue := Issue{Code: IssueInvalidMetadata, Path: root, Message: "repository metadata cache is not a directory", Cause: ErrInvalidData}
 		return nil, []Issue{issue}, nil
 	}
-	categories, err := os.ReadDir(root)
+	categories, err := options.Files.ReadDir(root)
 	if err != nil {
 		issue := Issue{Code: IssueUnreadableRecord, Path: root, Message: "repository metadata cache is unreadable", Cause: err}
 		return nil, []Issue{issue}, nil
@@ -190,13 +200,16 @@ func candidateTasks(ctx context.Context, repository Repository, options Candidat
 		if err := ctx.Err(); err != nil {
 			return nil, nil, err
 		}
+		if category.Name() == "CVS" || strings.HasPrefix(category.Name(), ".") {
+			continue
+		}
 		if options.Category != "" && options.Category != category.Name() {
 			continue
 		}
 		categoryPath := filepath.Join(root, category.Name())
 		isDir := category.IsDir()
 		if category.Type()&os.ModeSymlink != 0 && options.FollowRepositoryLinks {
-			target, err := os.Stat(categoryPath)
+			target, err := options.Files.Stat(categoryPath)
 			if err != nil {
 				issues = append(issues, Issue{Code: IssueUnreadableRecord, Path: categoryPath, Message: "cannot resolve repository category cache", Cause: err})
 				continue
@@ -209,15 +222,21 @@ func candidateTasks(ctx context.Context, repository Repository, options Candidat
 		if !isDir {
 			continue
 		}
-		entries, err := os.ReadDir(categoryPath)
+		entries, err := options.Files.ReadDir(categoryPath)
 		if err != nil {
 			issue := Issue{Code: IssueUnreadableRecord, Path: categoryPath, Message: "repository category cache is unreadable", Cause: err}
 			issues = append(issues, issue)
 			continue
 		}
 		for _, entry := range entries {
+			if strings.HasPrefix(entry.Name(), ".") || entry.Name() == "CVS" {
+				continue
+			}
+			name, version := splitVersion(entry.Name())
+			if name == "CVS" {
+				continue
+			}
 			if options.Package != "" {
-				name, version := splitVersion(entry.Name())
 				if version == "" || name != options.Package {
 					continue
 				}
@@ -250,7 +269,7 @@ func readRepositoryCandidate(task candidateTask, options CandidateOptions) (Repo
 		issue := Issue{Code: IssueUnreadableRecord, Path: task.path, Package: &id, Message: "candidate metadata is not a regular file", Cause: err}
 		return RepositoryCandidate{}, &issue
 	}
-	file, err := os.Open(task.path)
+	file, err := options.Files.Open(task.path)
 	if err != nil {
 		issue := Issue{Code: IssueUnreadableRecord, Path: task.path, Package: &id, Message: "candidate metadata is unreadable", Cause: err}
 		return RepositoryCandidate{}, &issue

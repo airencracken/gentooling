@@ -15,20 +15,18 @@ type RepositoryCategories struct{ listed map[string]bool }
 // repository and its masters (PMS 4.4). Pass the resolved roots, not every
 // configured repository. An empty file explicitly supplies no categories.
 func ReadRepositoryCategories(roots ...string) (RepositoryCategories, error) {
+	return RepositoryFiles{}.Categories(roots...)
+}
+
+// Categories reads the selected repository and master category lists in f.
+func (f RepositoryFiles) Categories(roots ...string) (RepositoryCategories, error) {
 	var categories RepositoryCategories
 	for _, root := range roots {
 		path := filepath.Join(root, "profiles", "categories")
-		info, err := os.Stat(path)
+		data, err := f.ReadRegular(path)
 		if os.IsNotExist(err) {
 			continue
 		}
-		if err != nil {
-			return RepositoryCategories{}, err
-		}
-		if !info.Mode().IsRegular() {
-			return RepositoryCategories{}, fmt.Errorf("%w: invalid categories file %q", ErrInvalidData, path)
-		}
-		data, err := os.ReadFile(path)
 		if err != nil {
 			return RepositoryCategories{}, err
 		}

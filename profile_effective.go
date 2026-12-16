@@ -9,6 +9,10 @@ import (
 	"strings"
 )
 
+// ErrUnsupportedProfileEAPI distinguishes unsupported levels from unreadable
+// files and other invalid profile metadata.
+var ErrUnsupportedProfileEAPI = fmt.Errorf("%w: unsupported EAPI", ErrInvalidData)
+
 // A profile inherits no EAPI from a parent or an intermediate directory.
 // Only the top-level EAPI 9 supplies a nonzero default (PMS 5.2.2).
 func effectiveProfileEAPI(path string, repositories map[string]string) (string, error) {
@@ -28,8 +32,12 @@ func effectiveProfileEAPI(path string, repositories map[string]string) (string, 
 }
 
 func readProfileEAPI(dir, fallback string) (string, error) {
+	return RepositoryFiles{}.readProfileEAPI(dir, fallback)
+}
+
+func (f RepositoryFiles) readProfileEAPI(dir, fallback string) (string, error) {
 	path := filepath.Join(dir, "eapi")
-	info, err := os.Lstat(path)
+	info, err := f.Lstat(path)
 	if os.IsNotExist(err) {
 		return fallback, nil
 	}
@@ -37,7 +45,7 @@ func readProfileEAPI(dir, fallback string) (string, error) {
 		return "", err
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
-		info, err = os.Stat(path)
+		info, err = f.Stat(path)
 		if err != nil {
 			return "", err
 		}
@@ -45,7 +53,7 @@ func readProfileEAPI(dir, fallback string) (string, error) {
 	if !info.Mode().IsRegular() {
 		return "", fmt.Errorf("%w: invalid profile EAPI file %q", ErrInvalidData, path)
 	}
-	data, err := os.ReadFile(path)
+	data, err := f.ReadFile(path)
 	if err != nil {
 		return "", err
 	}
@@ -54,7 +62,7 @@ func readProfileEAPI(dir, fallback string) (string, error) {
 	case "0", "1", "2", "3", "4", "5", "6", "7", "8", "9":
 		return level, nil
 	}
-	return "", fmt.Errorf("%w: unsupported EAPI %q at %s", ErrInvalidData, level, path)
+	return "", fmt.Errorf("%w %q at %s", ErrUnsupportedProfileEAPI, level, path)
 }
 
 func (layer *ProfileLayer) readStableDefaults(ctx context.Context) error {
