@@ -185,3 +185,7 @@ USE expansion groups even when their controlling lists are hidden.
 `ExcludePhaseVariable` handles the fixed incoming exclusions for EAPIs
 7–9. Apply the profile unset list separately at startup. Preserve subsequent
 ebuild exports between phases. See the [portable phase fixtures](cmd/pmscheck/README.md#phase-environments).
+
+For installed hooks, `pmscheck.InstalledStateCases` supplies the two recipes,
+eclass, configuration change and expected results. See the
+[portable upgrade procedure](cmd/pmscheck/README.md#installed-environments).

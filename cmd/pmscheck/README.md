@@ -356,3 +356,24 @@ prepare, configure, compile and install into a private image. Never merge it.
 Require exit status zero and the six `PMS_ENV_PHASE` lines in order,
 followed by one `PMS_ENV_OK`. A failed assertion names the affected
 setting. Keep setup failures separate from assertion failures.
+
+## Installed environments
+
+Export one PMS §9.1 case per EAPI with `go run ./cmd/pmsstate > state.jsonl`.
+The exporter writes JSON Lines and runs no package code. For each record
+use a fresh disposable amd64 root with a writable `var/tmp` under EROOT.
+
+1. Put the first ebuild and its eclass at the named repository paths.
+   Leave the `current_only` variables unset. Install probe-1 from source or
+   install a binary built from that recipe.
+2. Remove both files from the repository. Keep the installed database intact.
+   Add `current_only` to the manager's current package settings. Verify the
+   manager actually passes these to a fresh build before claiming isolation.
+3. If supported, invoke the installed `pkg_info` twice. Each should print
+   `info_line`. Configure the installed package once.
+4. Add the second recipe and upgrade to probe-2 using the same install mode.
+   Compare `var/tmp/state-trace` under EROOT with the expected string and
+   check that `usr/share/payload` now contains `2` followed by a newline.
+
+The trace tests saved functions, package identity and the handoff from
+`pkg_prerm` to `pkg_postrm`. Record skipped optional hooks separately.
