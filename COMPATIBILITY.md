@@ -105,3 +105,37 @@ USE settings. An empty expression has no file references.
 `LicenseExpression.Matches` takes final per-name decisions. Resolve
 local policy and check repository license files separately. The [portable
 tests](cmd/pmscheck/README.md) exercise the expression rules.
+
+## Installed metadata
+
+Set `InstalledOptions.AcceptEAPI` to decide which installed records
+to interpret. The reader strips a single final LF before calling the
+filter. A rejected record has an `IssueInvalidMetadata` at the EAPI
+path. Its slot, repository, dependencies and file list are never opened.
+Without a filter, callers retain the previous raw inventory behavior.
+
+## Profile inspection and comparison
+
+Profile inspection and comparison use explicit `SystemPaths` and repository
+identities. `ReadProfileDirectory` requires an absolute directory, validates its
+configured or inferred repository boundary and rejects symlinked directory components below
+that boundary. Active-profile loading uses the same validation. Filesystem errors
+and `ErrProfileCycle` remain discoverable with `errors.Is`. Malformed selectors,
+ambiguous names and invalid policy wrap `ErrInvalidData`.
+
+Variable traces are ordered by graph evaluation and assignment order. They retain
+the expression, expansion, effective before/after values, source line and prior
+defined state. `ExplainVariable` distinguishes an unassigned variable from an
+empty assignment. Explanation query results own their collections. References use
+prior assignments, matching `ReadEffectiveConfig`. Later assignments never satisfy
+forward references. CONFIG_PROTECT and CONFIG_PROTECT_MASK stack incrementally.
+
+Inspection excludes make.globals, local configuration, process environment and
+package IUSE. Its explicit package evaluators require caller-supplied package
+context. Profile comparisons preserve package-rule order and duplicates, normalize
+set-valued policy, and retain before/after provenance for changed values. Catalog
+architecture matching filters the list of available profiles.
+These observations do not imply snapshot stabilization or authorize mutation.
+
+Gentooling's typed profile results contain no application-specific schema identity
+or terminal styling. Applications own their serialized report contracts.

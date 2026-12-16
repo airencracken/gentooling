@@ -274,18 +274,26 @@ func configLineContinues(value string) bool {
 
 func mergeConfigValues(destination map[string]configValue, assignments []configValue) {
 	for _, assignment := range assignments {
-		assignment.value = configReferencePattern.ReplaceAllStringFunc(assignment.value, func(reference string) string {
-			match := configReferencePattern.FindStringSubmatch(reference)
-			if previous, exists := destination[match[1]]; exists {
-				return previous.value
-			}
-			return ""
-		})
-		if previous, exists := destination[assignment.name]; exists && incrementalConfigVariable(assignment.name) {
-			assignment.value = strings.TrimSpace(previous.value + " " + assignment.value)
-		}
-		destination[assignment.name] = assignment
+		mergeConfigAssignment(destination, assignment)
 	}
+}
+
+// Return the expanded assignment so explanation and evaluation share the
+// exact reference expansion and stacking operation.
+func mergeConfigAssignment(destination map[string]configValue, assignment configValue) string {
+	assignment.value = configReferencePattern.ReplaceAllStringFunc(assignment.value, func(reference string) string {
+		match := configReferencePattern.FindStringSubmatch(reference)
+		if previous, exists := destination[match[1]]; exists {
+			return previous.value
+		}
+		return ""
+	})
+	expanded := assignment.value
+	if previous, exists := destination[assignment.name]; exists && incrementalConfigVariable(assignment.name) {
+		assignment.value = strings.TrimSpace(previous.value + " " + assignment.value)
+	}
+	destination[assignment.name] = assignment
+	return expanded
 }
 
 func configUseChanges(assignments []configValue, expand []string) ([]FlagChange, []FlagChange) {
@@ -432,7 +440,7 @@ func asciiConfigLetter(value byte) bool {
 
 func incrementalConfigVariable(name string) bool {
 	switch name {
-	case "USE", "USE_EXPAND", "USE_EXPAND_HIDDEN", "USE_EXPAND_IMPLICIT", "FEATURES", "ACCEPT_KEYWORDS", "ACCEPT_LICENSE":
+	case "USE", "USE_EXPAND", "USE_EXPAND_HIDDEN", "USE_EXPAND_IMPLICIT", "FEATURES", "ACCEPT_KEYWORDS", "ACCEPT_LICENSE", "CONFIG_PROTECT", "CONFIG_PROTECT_MASK":
 		return true
 	default:
 		return false

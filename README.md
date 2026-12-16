@@ -92,6 +92,76 @@ flags, sorts decisions by name, and retains applied evidence in policy
 precedence order. Consumers decide whether a package is stable and pass that
 decision explicitly.
 
+## Profile evaluation and explanations
+
+Profile inspection, discovery and comparison are library operations with explicit
+paths and repository identities. They do not switch the selected profile or
+create temporary symlinks. A selector is `active`, `REPOSITORY:PROFILE`, a unique
+repository-relative path, or an absolute directory inside a configured repository.
+`ReadProfileDirectory` also accepts an explicit absolute directory directly.
+
+```go
+inspection, err := gentooling.InspectProfile(ctx, paths, "active")
+explanation, found := inspection.ExplainVariable("USE")
+for _, step := range explanation.Steps {
+    fmt.Printf("%s:%d: %q -> %q (expression %q, expanded %q)\n",
+        step.Source.Path, step.Source.Line, step.Before, step.After,
+        step.Expression, step.Expanded)
+}
+policy, found := inspection.ExplainPolicy("use.mask")
+
+profiles, err := gentooling.ListProfiles(ctx, paths,
+    gentooling.ProfileListOptions{})
+comparison, err := gentooling.CompareProfiles(ctx, paths, "active",
+    "gentoo:default/linux/amd64/23.0/desktop")
+
+use, err := inspection.Config.EvaluateUse(ctx, packageContext)
+visibility, err := inspection.Config.EvaluateVisibility(ctx, packageVisibilityContext)
+```
+
+`InspectProfile` retains the inherited layers, merged defaults, effective policy,
+ordered package rules and all contributing source lines. `Trace` records each
+assignment as the configuration evaluator applies it: its original expression,
+expanded expression, previous and resulting effective value, whether the variable
+already existed, and whether it stacks incrementally. Explicit empty assignments
+remain distinguishable from unassigned variables. Explanation queries return
+owned evidence and retain contributions later removed or overridden.
+
+The inspection's `Config` contains profile policy only. Its existing package USE
+and visibility evaluators explain declared flags, forces, masks, matching atoms,
+source lines and mask reasons. Global USE force/mask evidence now includes the
+physical source line, including stable-only policy. To answer questions about a
+configured system including local policy, use `ReadEffectiveConfig` with explicit
+`ConfigOptions.Environment`, then the same package evaluators. A package context
+is required to evaluate package-specific rules; profile-wide `USE` alone is not
+the final USE state of every package.
+
+`ReadProfile.MakeDefaults` remains the legacy leaf-assignment summary. Use
+`InspectProfile` for evaluated defaults and their histories. Both evaluation paths
+share assignment parsing, reference expansion and incremental stacking. As in
+`ReadEffectiveConfig`, references expand against prior assignments; unresolved
+references are empty and do not acquire values from later assignments.
+
+Profile discovery reads configured `profiles.desc` catalogs, retaining advertised
+status and deprecation metadata. It filters by the active profile's architecture,
+an explicit `ProfileListOptions.Architecture`, or all architectures when requested.
+Explicit architecture/all-architecture discovery works without an active profile.
+Discovery checks directory containment; inspection/comparison validates the full
+inheritance graph. Architecture filtering does not assess migration requirements.
+
+Comparisons preserve ordered rules and distinguish absent assignments from empty
+values. Set-valued policy ignores cosmetic ordering. Order-sensitive license and
+keyword expressions retain their order. Comparisons expose before/after source
+contributions for changed settings and complete rule sequences. Shell hooks and
+unsupported files remain explicit unevaluated inputs. Inspection is a read-only
+observation, without the stabilization guarantee of `ReadSystemSnapshot`.
+
+These APIs return typed configuration evidence. Applications own commands,
+terminal styling, versioned report documents, dependency solving, hashed execution
+plans and any migration workflow.
+
+## System snapshots and inventory
+
 `ReadSystemSnapshot` observes the Portage-compatible VDB and world fcntl locks
 used by Portage and Arise, then requires two consecutive complete observations
 to agree. This also detects configuration edits and non-cooperating writers

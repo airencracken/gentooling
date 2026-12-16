@@ -164,7 +164,12 @@ func applyMatchingRules(ctx context.Context, rules []PackageFlagRule, packageID 
 }
 
 func applyForceMaskLayer(ctx context.Context, layer ProfileLayer, packageContext PackageContext, declared map[string]bool, decisions map[string]*UseDecision) error {
-	source := func(name string) PolicySource { return PolicySource{Path: layer.Path + "/" + name} }
+	source := func(name string, index int) PolicySource {
+		if entries := layer.useSources[name]; index < len(entries) {
+			return entries[index]
+		}
+		return PolicySource{Path: layer.Path + "/" + name}
+	}
 	apply := func(raw, kind string, enabled, forced, masked bool, policySource PolicySource) {
 		name := strings.TrimPrefix(raw, "-")
 		decision := decisions[name]
@@ -182,18 +187,18 @@ func applyForceMaskLayer(ctx context.Context, layer ProfileLayer, packageContext
 			Enabled: present == enabled, Kind: kind, Source: policySource, Layer: "profile",
 		})
 	}
-	for _, raw := range layer.UseForce {
-		apply(raw, "profile-force", true, true, false, source("use.force"))
+	for index, raw := range layer.UseForce {
+		apply(raw, "profile-force", true, true, false, source("use.force", index))
 	}
-	for _, raw := range layer.UseMask {
-		apply(raw, "profile-mask", false, false, true, source("use.mask"))
+	for index, raw := range layer.UseMask {
+		apply(raw, "profile-mask", false, false, true, source("use.mask", index))
 	}
 	if packageContext.Stable {
-		for _, raw := range layer.UseStableForce {
-			apply(raw, "profile-stable-force", true, true, false, source("use.stable.force"))
+		for index, raw := range layer.UseStableForce {
+			apply(raw, "profile-stable-force", true, true, false, source("use.stable.force", index))
 		}
-		for _, raw := range layer.UseStableMask {
-			apply(raw, "profile-stable-mask", false, false, true, source("use.stable.mask"))
+		for index, raw := range layer.UseStableMask {
+			apply(raw, "profile-stable-mask", false, false, true, source("use.stable.mask", index))
 		}
 	}
 	ruleSets := []struct {

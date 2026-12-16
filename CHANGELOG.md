@@ -4,11 +4,9 @@
 
 - Filter installed packages with `InstalledOptions.AcceptEAPI` before
   reading package metadata. The default inventory remains unfiltered.
-
 - Validate and match `REQUIRED_USE` and `LICENSE` through `ParseRequiredUse`
   and `ParseLicense`. Test both with `pmscheck` or replay JSON Lines
   comparison records using `-cases`.
-
 - Share name validation between installed identities and atoms. Reject
   invalid first characters, nested versions and empty subslots. Accept
   package names ending in a hyphen.
@@ -19,6 +17,12 @@
   Use `ParseSourceAtom` for ebuild dependencies with repeated constraints.
 - Add [portable PMS identity and dependency tests](cmd/pmscheck/README.md)
   with JSON Lines export and filters by EAPI and operation.
+- Inspect, list and compare profiles using explicit system paths. Load
+  profile directories directly and reject symlinked ancestors outside the
+  repository boundary.
+- Trace variable assignments, expansions, global USE masks and forces
+  to source lines. Report package mask reasons and stack
+  `CONFIG_PROTECT` and `CONFIG_PROTECT_MASK` incrementally.
 
 ## v0.11.1
 

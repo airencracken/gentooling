@@ -39,6 +39,7 @@ type ProfileLayer struct {
 	PackageUseMask        []PackageFlagRule
 	PackageUseStableForce []PackageFlagRule
 	PackageUseStableMask  []PackageFlagRule
+	useSources            map[string][]PolicySource
 }
 
 type Profile struct {
@@ -74,6 +75,18 @@ func ReadProfile(ctx context.Context, paths SystemPaths) (Profile, error) {
 	}
 	if !filepath.IsAbs(target) {
 		target = filepath.Join(filepath.Dir(paths.ActiveProfile), target)
+	}
+	return ReadProfileDirectory(ctx, paths, target)
+}
+
+// ReadProfileDirectory loads a specific profile without changing the active
+// selection or creating temporary filesystem adapters. Repositories are explicit.
+func ReadProfileDirectory(ctx context.Context, paths SystemPaths, target string) (Profile, error) {
+	if err := ctx.Err(); err != nil {
+		return Profile{}, err
+	}
+	if !filepath.IsAbs(target) {
+		return Profile{}, fmt.Errorf("%w: profile directory must be absolute", ErrInvalidData)
 	}
 	target = filepath.Clean(target)
 	repositories, err := profileRepositories(target, paths.Repositories)
@@ -113,6 +126,9 @@ func collectProfile(ctx context.Context, path string, repositories map[string]st
 	if !withinAnyProfileRoot(path, repositories) {
 		return fmt.Errorf("%w: profile %q escapes configured repositories", ErrInvalidData, path)
 	}
+	if err := validateProfileAncestors(path, repositories); err != nil {
+		return err
+	}
 	info, err := os.Lstat(path)
 	if err != nil {
 		return fmt.Errorf("inspect profile %q: %w", path, err)
@@ -141,8 +157,36 @@ func collectProfile(ctx context.Context, path string, repositories map[string]st
 	return nil
 }
 
+// A regular leaf reached through a symlinked ancestor can still escape the
+// repository. Validate each directory below the most specific configured root.
+func validateProfileAncestors(path string, repositories map[string]string) error {
+	root := ""
+	for _, candidate := range repositories {
+		if withinRoot(path, candidate) && len(candidate) > len(root) {
+			root = candidate
+		}
+	}
+	relative, err := filepath.Rel(root, path)
+	if err != nil {
+		return err
+	}
+	current := root
+	components := append([]string{""}, strings.Split(relative, string(filepath.Separator))...)
+	for _, component := range components {
+		current = filepath.Join(current, component)
+		info, err := os.Lstat(current)
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%w: profile directory component %q is not a regular directory", ErrInvalidData, current)
+		}
+	}
+	return nil
+}
+
 func readProfileLayer(ctx context.Context, path string) (ProfileLayer, error) {
-	layer := ProfileLayer{Path: path, MakeDefaults: make(map[string]string)}
+	layer := ProfileLayer{Path: path, MakeDefaults: make(map[string]string), useSources: make(map[string][]PolicySource)}
 	var err error
 	if layer.Parents, err = readPolicyLines(ctx, filepath.Join(path, "parent"), false); err != nil {
 		return ProfileLayer{}, err
@@ -160,8 +204,17 @@ func readProfileLayer(ctx context.Context, path string) (ProfileLayer, error) {
 		"use.force": &layer.UseForce, "use.mask": &layer.UseMask,
 		"use.stable.force": &layer.UseStableForce, "use.stable.mask": &layer.UseStableMask,
 	} {
-		if *destination, err = readPolicyLines(ctx, filepath.Join(path, file), false); err != nil {
-			return ProfileLayer{}, err
+		data, readErr := readOptionalRegular(filepath.Join(path, file))
+		if readErr != nil {
+			return ProfileLayer{}, readErr
+		}
+		entries, readErr := profileContributionLines(ctx, filepath.Join(path, file), string(data))
+		if readErr != nil {
+			return ProfileLayer{}, readErr
+		}
+		for _, entry := range entries {
+			*destination = append(*destination, entry.Value)
+			layer.useSources[file] = append(layer.useSources[file], entry.Source)
 		}
 	}
 	for file, destination := range map[string]*[]PackageFlagRule{
@@ -380,6 +433,11 @@ func applyProfileChanges(previous, changes []string) []string {
 }
 
 func cloneProfileLayer(layer ProfileLayer) ProfileLayer {
+	sources := make(map[string][]PolicySource, len(layer.useSources))
+	for name, entries := range layer.useSources {
+		sources[name] = append([]PolicySource(nil), entries...)
+	}
+	layer.useSources = sources
 	layer.Parents = append([]string(nil), layer.Parents...)
 	layer.MakeDefaults = cloneStringMap(layer.MakeDefaults)
 	layer.System = append([]string(nil), layer.System...)
