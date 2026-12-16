@@ -60,6 +60,10 @@ func profileEffectiveValue(name, value string) string {
 	if !incrementalConfigVariable(name) {
 		return value
 	}
+	return profileTokens(value, name == "USE" || name == "ACCEPT_LICENSE" || name == "ACCEPT_KEYWORDS")
+}
+
+func profileTokens(value string, keepDisabled bool) string {
 	var order []string
 	values := make(map[string]string)
 	for _, token := range strings.Fields(value) {
@@ -79,7 +83,7 @@ func profileEffectiveValue(name, value string) string {
 	var result []string
 	for _, key := range order {
 		token := values[key]
-		if strings.HasPrefix(token, "-") && name != "USE" && name != "ACCEPT_LICENSE" && name != "ACCEPT_KEYWORDS" {
+		if strings.HasPrefix(token, "-") && !keepDisabled {
 			continue
 		}
 		result = append(result, token)

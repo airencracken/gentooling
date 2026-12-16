@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"sort"
 	"strings"
 )
@@ -100,16 +99,28 @@ func ReadEffectiveConfig(ctx context.Context, paths SystemPaths, options ConfigO
 			}
 		}
 		profile = &loaded
+		current := make(map[string]string)
+		for name, value := range values {
+			current[name] = value.value
+		}
+		defaults := NewProfileDefaults(current)
 		for _, layer := range loaded.Layers {
 			assignments, err := readConfigAssignments(ctx, filepath.Join(layer.Path, "make.defaults"), false)
 			if err != nil {
 				return EffectiveConfig{}, err
 			}
 			for index := range assignments {
-				assignments[index].layer = "profile"
+				a := &assignments[index]
+				a.layer = "profile"
+				a.value = defaults.Assign(a.name, a.value)
+				values[a.name] = *a
 			}
-			mergeConfigValues(values, assignments)
 			allAssignments = append(allAssignments, assignments...)
+		}
+		for name, effective := range current {
+			a := values[name]
+			a.value = effective
+			values[name] = a
 		}
 	}
 	var userAssignments []configValue
@@ -346,10 +357,6 @@ func mergeConfigAssignment(destination map[string]configValue, assignment config
 	if previous, exists := destination[assignment.name]; exists {
 		if incrementalConfigVariable(assignment.name) {
 			assignment.value = strings.TrimSpace(previous.value + " " + assignment.value)
-		} else if assignment.layer == "profile" && containsString(strings.Fields(destination["USE_EXPAND"].value), assignment.name) {
-			// Profile expansion groups accumulate before make.conf can
-			// reference or replace their value.
-			assignment.value = strings.Join(applyProfileChanges(strings.Fields(previous.value), slices.All(strings.Fields(assignment.value))), " ")
 		}
 	}
 	destination[assignment.name] = assignment
@@ -373,12 +380,36 @@ func configUseChanges(assignments []configValue, expand, unprefixed []string) ([
 		expandSet[group] = true
 	}
 	last := make(map[string]int)
+	// A profile group reset clears only earlier choices for that group.
+	// Passing -* through as an unprefixed flag would clear unrelated USE.
+	type groupReset struct {
+		index int
+		after string
+	}
+	reset := make(map[string]groupReset)
 	for i, value := range assignments {
-		if value.layer == "user" && expandSet[value.name] {
-			last[value.name] = i
+		if value.layer == "user" {
+			if expandSet[value.name] {
+				last[value.name] = i
+			}
+			continue
+		}
+		if expandSet[value.name] || containsString(unprefixed, value.name) {
+			items := strings.Fields(value.value)
+			for j, token := range items {
+				if token == "-*" {
+					reset[value.name] = groupReset{i, strings.Join(items[j+1:], " ")}
+				}
+			}
 		}
 	}
 	for i, value := range assignments {
+		if r, ok := reset[value.name]; ok && i <= r.index {
+			if i < r.index {
+				continue
+			}
+			value.value = r.after
+		}
 		if value.name == "USE" || containsString(unprefixed, value.name) {
 			add(value.value, value)
 		}
@@ -510,7 +541,7 @@ func asciiConfigLetter(value byte) bool {
 
 func incrementalConfigVariable(name string) bool {
 	switch name {
-	case "USE", "USE_EXPAND", "USE_EXPAND_HIDDEN", "USE_EXPAND_IMPLICIT", "USE_EXPAND_UNPREFIXED", "IUSE_IMPLICIT", "FEATURES", "ACCEPT_KEYWORDS", "ACCEPT_LICENSE", "CONFIG_PROTECT", "CONFIG_PROTECT_MASK":
+	case "USE", "USE_EXPAND", "USE_EXPAND_HIDDEN", "USE_EXPAND_IMPLICIT", "USE_EXPAND_UNPREFIXED", "IUSE_IMPLICIT", "ENV_UNSET", "FEATURES", "ACCEPT_KEYWORDS", "ACCEPT_LICENSE", "CONFIG_PROTECT", "CONFIG_PROTECT_MASK":
 		return true
 	default:
 		return false

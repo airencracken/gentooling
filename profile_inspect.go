@@ -117,7 +117,8 @@ func inspectLoadedProfile(ctx context.Context, profile Profile) (ProfileInspecti
 }
 
 func (report *ProfileInspection) loadDefaults(ctx context.Context) error {
-	values := make(map[string]configValue)
+	values := make(map[string]string)
+	defaults := NewProfileDefaults(values)
 	history := make(map[string][]ProfileContribution)
 	var evaluated []configValue
 	for _, layer := range report.Layers {
@@ -131,16 +132,16 @@ func (report *ProfileInspection) loadDefaults(ctx context.Context) error {
 		for _, assignment := range assignments {
 			assignment.layer = "profile"
 			before, defined := values[assignment.name]
-			expanded := mergeConfigAssignment(values, assignment)
+			expanded := defaults.Assign(assignment.name, assignment.value)
 			history[assignment.name] = append(history[assignment.name], ProfileContribution{
 				Value:  assignment.value,
 				Source: PolicySource{Path: assignment.source.Path, Line: assignment.source.Line},
 			})
 			report.Trace = append(report.Trace, ProfileVariableStep{
 				Name: assignment.name, Source: assignment.source, Expression: assignment.value,
-				Expanded: expanded, Before: profileEffectiveValue(assignment.name, before.value),
-				After:      profileEffectiveValue(assignment.name, values[assignment.name].value),
-				WasDefined: defined, Incremental: incrementalConfigVariable(assignment.name),
+				Expanded: expanded, Before: before,
+				After:      values[assignment.name],
+				WasDefined: defined, Incremental: defaults.Incremental(assignment.name),
 			})
 			assignment.value = expanded
 			evaluated = append(evaluated, assignment)
@@ -153,7 +154,7 @@ func (report *ProfileInspection) loadDefaults(ctx context.Context) error {
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		value := profileEffectiveValue(name, values[name].value)
+		value := values[name]
 		report.Defaults = append(report.Defaults, ProfileDefault{
 			Name: name, Value: value, Contributions: history[name],
 		})
