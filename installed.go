@@ -481,7 +481,7 @@ func readSelectedEAPI(snapshot fileSnapshot, id PackageID, accept func(string) b
 		return "", issue
 	}
 	level := strings.TrimSuffix(string(data), "\n")
-	if strings.TrimSpace(level) == "" {
+	if level == "" {
 		issue := newIssue(IssueCorruptRecord, snapshot.path, &id, "required metadata is empty", ErrCorruptRecord)
 		return "", &issue
 	}

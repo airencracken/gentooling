@@ -26,6 +26,33 @@ The suite targets [PMS 7](https://projects.gentoo.org/pms/7/pms.html),
 resolver policy, ebuild execution, installed records, merging and recovery.
 Passing it cannot certify an entire package manager.
 
+## EAPI headers
+
+Use the [24 prefixes per edition](../../pmscheck/eapi.go) to compare
+header extraction without running ebuild code. The input is the exact
+source text including line endings. Report the first eligible assignment
+or `0` under §7.3.1. Extraction and name validation are separate. For
+example, `EAPI=+9` yields `+9` even though it fails the `eapi` name check.
+
+```sh
+go run ./cmd/pmscheck -op eapi-header -export > headers.jsonl
+go run ./cmd/pmscheck -cases headers.jsonl
+go run ./cmd/pmscheck -op eapi-header -- python3.14 -I -B cmd/pmscheck/eapi_reference.py portage
+go run ./cmd/pmscheck -op eapi-header -- python3.14 -I -B cmd/pmscheck/eapi_reference.py pkgcore
+```
+
+The optional comparisons report differences with a nonzero exit.
+The adapter reports `rejected` if pkgcore raises a metadata exception.
+
+For Go readers, `gentooling.ReadEbuildEAPI` accepts an `io.Reader` and
+defaults to 0. `gentooling.EbuildHeader` keeps an absent or empty value
+as `""`. Use `gentooling.LookupEAPI` for exact capabilities.
+The [Go audit](../../pmscheck/eapiaudit/audit.go) follows typed assignments,
+direct calls and returns in the selected packages. Pass imported packages
+explicitly to `eapiaudit.Check`. It reports ordering, numeric conversions
+and common string normalization calls for review. It cannot follow all
+dynamic dispatch, reflection, containers or shell code.
+
 ## Repository layout
 
 Run `go run ./cmd/pmscheck -op tree -export > tree.jsonl` and replay
@@ -107,6 +134,7 @@ The answer is always a **string**. Send diagnostics to standard error.
 | Operation | Arguments | Answer |
 |---|---|---|
 | `category`, `package`, `slot`, `use`, `repository`, `eclass`, `license`, `keyword`, `eapi` | One bare name. Check spelling, independent of EAPI support or local configuration. A slot is one component. | `true` or `false` |
+| `eapi-header` | Ebuild source prefix | Extracted identifier or `0` |
 | `tree` | Case name and filesystem records | Repository EAPI and CPVs, or `unsupported` |
 | `profile-stack` | Comparison mode, variable name and parent-first assignments as described above | `value=` followed by the observed value |
 | `cpv` | One category/package-version, without operators, slots or qualifiers | `true` or `false` |

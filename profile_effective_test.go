@@ -156,7 +156,14 @@ func TestEffectiveProfileDialects(t *testing.T) {
 }
 
 func TestEffectiveProfileFeatures(t *testing.T) {
-	for _, level := range []string{"0", "4", "5", "6", "7", "8", "9"} {
+	for _, tc := range []struct {
+		level            string
+		provided, stable bool
+	}{
+		{"0", true, false}, {"1", true, false}, {"2", true, false}, {"3", true, false}, {"4", true, false},
+		{"5", true, true}, {"6", true, true}, {"7", false, true}, {"8", false, true}, {"9", false, true},
+	} {
+		level := tc.level
 		t.Run(level, func(t *testing.T) {
 			paths, _, leaf := profileFixture(t)
 			writeProfileFile(t, leaf, "eapi", level+"\n")
@@ -167,13 +174,13 @@ func TestEffectiveProfileFeatures(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if slices.Contains(cfg.Profile.PackageProvided, "cat/pkg-1") != (level < "7") {
+			if slices.Contains(cfg.Profile.PackageProvided, "cat/pkg-1") != tc.provided {
 				t.Errorf("provided %v", cfg.Profile.PackageProvided)
 			}
-			if slices.Contains(cfg.Profile.UseStableForce, "stable") != (level >= "5") {
+			if slices.Contains(cfg.Profile.UseStableForce, "stable") != tc.stable {
 				t.Errorf("stable force %v", cfg.Profile.UseStableForce)
 			}
-			if (len(cfg.Profile.PackageUseStableMask) > 0) != (level >= "5") {
+			if (len(cfg.Profile.PackageUseStableMask) > 0) != tc.stable {
 				t.Errorf("stable mask %v", cfg.Profile.PackageUseStableMask)
 			}
 		})

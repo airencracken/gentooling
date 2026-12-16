@@ -38,7 +38,7 @@ func TestPortableSuite(t *testing.T) {
 		}
 		counts[test.EAPI]++
 	}
-	if counts["7"] != 5467 || counts["8"] != 5467 || counts["9"] != 5864 {
+	if counts["7"] != 5491 || counts["8"] != 5491 || counts["9"] != 5888 {
 		t.Fatal(counts)
 	}
 }
@@ -122,7 +122,7 @@ func TestEditionScope(t *testing.T) {
 		{"license-files", "8", 44, "7.3"},
 		{"license-syntax", "7", 30, "8.2"},
 		{"required-use-syntax", "8", 30, "8.2"},
-		{"", "9", 5864, ""},
+		{"", "9", 5888, ""},
 	} {
 		var out bytes.Buffer
 		if err := run("", tc.op, tc.eapi, true, nil, &out); err != nil {
@@ -242,5 +242,21 @@ func TestTreeReplay(t *testing.T) {
 	}
 	if _, err := readTrials(&exported); err == nil {
 		t.Fatal("accepted arbitrary file instruction")
+	}
+}
+
+func TestHeaderReplay(t *testing.T) {
+	var exported bytes.Buffer
+	if err := run("", "eapi-header", "", true, nil, &exported); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := readTrials(&exported)
+	if err != nil || len(rows) != 72 {
+		t.Fatalf("%d rows: %v", len(rows), err)
+	}
+	for _, row := range rows {
+		if got, err := evaluate(row.request); err != nil || got != row.Want {
+			t.Errorf("case %d: got %q want %q, %v", row.ID, got, row.Want, err)
+		}
 	}
 }

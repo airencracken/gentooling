@@ -59,9 +59,15 @@ var syntax = map[string]func(string) bool{
 
 var sectionNumber = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
 
+// The header expression permits leading punctuation even when the resulting
+// identifier fails the separate name grammar in PMS 3.1.
+var headerValue = regexp.MustCompile(`^[A-Za-z0-9+_.-]+$`)
+
 func validVector(row vector) bool {
 	valid := row.Want == "true" || row.Want == "false"
 	switch row.Op {
+	case "eapi-header":
+		valid = len(row.Args) == 1 && headerValue.MatchString(row.Want)
 	case "tree":
 		valid = len(row.Args) > 1 && row.Want != ""
 	case "profile-stack":
@@ -159,6 +165,11 @@ func cases(data []byte) ([]trial, error) {
 			tests = append(tests, trial{request{len(tests) + 1, api, "tree", tc.Args}, tc.Section, tc.Want})
 		}
 	}
+	for _, api := range []string{"7", "8", "9"} {
+		for _, tc := range pmscheck.HeaderCases(api) {
+			tests = append(tests, trial{request{len(tests) + 1, api, "eapi-header", []string{tc.Source}}, "7.3.1", tc.Want})
+		}
+	}
 	return tests, nil
 }
 
@@ -167,6 +178,8 @@ func evaluate(r request) (string, error) {
 		return strconv.FormatBool(check(r.Args[0])), nil
 	}
 	switch r.Op {
+	case "eapi-header":
+		return gentooling.ReadEbuildEAPI(strings.NewReader(r.Args[0]))
 	case "tree":
 		return treeAnswer(r)
 	case "profile-stack":

@@ -223,6 +223,8 @@ func validateProfileAncestors(path string, repositories map[string]string) error
 }
 
 func readProfileLayer(ctx context.Context, path, level string, local bool) (ProfileLayer, error) {
+	// An empty level requests raw inspection including historical files.
+	features := LookupEAPI(level)
 	layer := ProfileLayer{Path: path, MakeDefaults: make(map[string]string), useSources: make(map[string][]PolicySource)}
 	var err error
 	if !local {
@@ -244,7 +246,7 @@ func readProfileLayer(ctx context.Context, path, level string, local bool) (Prof
 		for _, entry := range provided {
 			layer.PackageProvided = append(layer.PackageProvided, entry.Value)
 		}
-	} else if level < "7" {
+	} else if level == "" || features.PackageProvided {
 		if layer.PackageProvided, err = readPolicyLines(ctx, filepath.Join(path, "package.provided"), false); err != nil {
 			return ProfileLayer{}, err
 		}
@@ -253,7 +255,7 @@ func readProfileLayer(ctx context.Context, path, level string, local bool) (Prof
 		"use.force": &layer.UseForce, "use.mask": &layer.UseMask,
 		"use.stable.force": &layer.UseStableForce, "use.stable.mask": &layer.UseStableMask,
 	} {
-		if level != "" && level < "5" && strings.Contains(file, ".stable.") {
+		if level != "" && !features.StableMasks && strings.Contains(file, ".stable.") {
 			continue
 		}
 		entries, readErr := readProfileContributions(ctx, filepath.Join(path, file))
@@ -271,7 +273,7 @@ func readProfileLayer(ctx context.Context, path, level string, local bool) (Prof
 		"package.use.stable.force": &layer.PackageUseStableForce,
 		"package.use.stable.mask":  &layer.PackageUseStableMask,
 	} {
-		if level != "" && level < "5" && strings.Contains(file, ".stable.") {
+		if level != "" && !features.StableMasks && strings.Contains(file, ".stable.") {
 			continue
 		}
 		if *destination, err = readPackageRules(ctx, filepath.Join(path, file)); err != nil {
