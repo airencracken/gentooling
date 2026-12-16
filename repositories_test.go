@@ -167,3 +167,32 @@ func TestReadEffectiveConfigDiscoversRepositoriesForCrossRepositoryProfile(t *te
 		t.Fatalf("discovered configuration = %+v", config)
 	}
 }
+
+func TestDefaultRepositoryLayers(t *testing.T) {
+	root := t.TempDir()
+	paths := DefaultSystemPaths(root)
+	shipped := filepath.Join(root, "usr/share/portage/config/repos.conf")
+	writeProfileFile(t, filepath.Dir(shipped), "repos.conf", "[DEFAULT]\nmain-repo = gentoo\n[gentoo]\nlocation = /var/db/repos/gentoo\nsync-type = rsync\n")
+	check := func(wantLocation, source string, line, priority int, auto bool) {
+		t.Helper()
+		got, err := ReadRepositories(t.Context(), paths)
+		if err != nil || len(got) != 1 {
+			t.Fatalf("repositories %+v: %v", got, err)
+		}
+		r := got[0]
+		if r.Location != filepath.Join(root, wantLocation) || r.Source.Path != source || r.Source.Line != line || !r.Main || r.SyncType != "rsync" || r.Priority != priority || r.AutoSync != auto {
+			t.Fatalf("effective repository %+v", r)
+		}
+	}
+	check("var/db/repos/gentoo", shipped, 4, 0, true)
+	writeProfileFile(t, paths.ReposConf, "10-priority.conf", "[gentoo]\npriority = 40\n")
+	check("var/db/repos/gentoo", shipped, 4, 40, true)
+	writeProfileFile(t, paths.ReposConf, "20-location.conf", "[gentoo]\nlocation = /opt/gentoo\n")
+	writeProfileFile(t, paths.ReposConf, "30-sync.conf", "[gentoo]\nauto-sync = no\n")
+	check("opt/gentoo", filepath.Join(paths.ReposConf, "20-location.conf"), 2, 40, false)
+	// Explicit path sets never infer extra configuration from the local system.
+	custom := SystemPaths{Root: root, ReposConf: filepath.Join(root, "custom/repos.conf")}
+	if repos, err := ReadRepositories(t.Context(), custom); err != nil || len(repos) != 0 {
+		t.Errorf("unexpected defaults %+v: %v", repos, err)
+	}
+}

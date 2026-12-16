@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Read the target root's shipped repos.conf on stage3 systems. Local
+  settings override individual keys and retain the location's source.
 - Merge repeated IUSE declarations from the ebuild and its eclasses.
   The last explicit default applies until local policy overrides it.
 - Limit `CONTENTS` reads with `InstalledOptions.ContentsFor` while

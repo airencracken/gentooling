@@ -50,6 +50,13 @@ func ReadRepositories(ctx context.Context, paths SystemPaths) ([]Repository, err
 	if err != nil {
 		return nil, err
 	}
+	if paths.ShippedReposConf != "" && paths.ShippedReposConf != paths.ReposConf {
+		defaults, err := repositoryConfigFiles(paths.ShippedReposConf)
+		if err != nil {
+			return nil, err
+		}
+		files = append(defaults, files...)
+	}
 	var sections []repositorySection
 	for _, file := range files {
 		parsed, parseErr := readRepositorySections(ctx, file)
@@ -75,7 +82,19 @@ func ReadRepositories(ctx context.Context, paths SystemPaths) ([]Repository, err
 		if section.name == "" || !validRepositoryName(section.name) {
 			return nil, fmt.Errorf("%w: invalid repository section %q at %s", ErrInvalidData, section.name, section.source)
 		}
-		if _, exists := byName[section.name]; !exists {
+		if previous, exists := byName[section.name]; exists {
+			// A local priority or sync override does not replace the location.
+			// Keep the path and line of the definition that actually supplied it.
+			for key, value := range previous.values {
+				if _, overridden := section.values[key]; !overridden {
+					section.values[key] = value
+					section.valueLines[key] = previous.valueLines[key]
+					if key == "location" {
+						section.source = previous.source
+					}
+				}
+			}
+		} else {
 			names = append(names, section.name)
 		}
 		byName[section.name] = section

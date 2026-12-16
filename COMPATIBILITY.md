@@ -139,3 +139,11 @@ These observations do not imply snapshot stabilization or authorize mutation.
 
 Gentooling's typed profile results contain no application-specific schema identity
 or terminal styling. Applications own their serialized report contracts.
+
+## Repository configuration on a fresh root
+
+`DefaultSystemPaths(root)` sets `ShippedReposConf` to the target's
+`usr/share/portage/config/repos.conf`. If present, this file supplies
+defaults before local `etc/portage/repos.conf` entries. Later sections
+override individual keys. The reported source tracks the active location.
+Leave `ShippedReposConf` empty for a standalone custom configuration.

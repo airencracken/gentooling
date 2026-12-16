@@ -6,14 +6,16 @@ import "path/filepath"
 // Callers may use DefaultSystemPaths for a live system or provide fixture and
 // alternate-root paths explicitly.
 type SystemPaths struct {
-	Root          string
-	ConfigRoot    string
-	VDB           string
-	World         string
-	ReposConf     string
-	MakeGlobals   string
-	Repositories  []RepositoryPath
-	ActiveProfile string
+	Root       string
+	ConfigRoot string
+	VDB        string
+	World      string
+	ReposConf  string
+	// ShippedReposConf is an optional lower-priority repository configuration.
+	ShippedReposConf string
+	MakeGlobals      string
+	Repositories     []RepositoryPath
+	ActiveProfile    string
 }
 
 type RepositoryPath struct {
@@ -25,13 +27,14 @@ type RepositoryPath struct {
 func DefaultSystemPaths(root string) SystemPaths {
 	clean := filepath.Clean(root)
 	return SystemPaths{
-		Root:          clean,
-		ConfigRoot:    filepath.Join(clean, "etc", "portage"),
-		VDB:           filepath.Join(clean, "var", "db", "pkg"),
-		World:         filepath.Join(clean, "var", "lib", "portage", "world"),
-		ReposConf:     filepath.Join(clean, "etc", "portage", "repos.conf"),
-		MakeGlobals:   filepath.Join(clean, "usr", "share", "portage", "config", "make.globals"),
-		ActiveProfile: filepath.Join(clean, "etc", "portage", "make.profile"),
+		Root:             clean,
+		ConfigRoot:       filepath.Join(clean, "etc", "portage"),
+		VDB:              filepath.Join(clean, "var", "db", "pkg"),
+		World:            filepath.Join(clean, "var", "lib", "portage", "world"),
+		ReposConf:        filepath.Join(clean, "etc", "portage", "repos.conf"),
+		ShippedReposConf: filepath.Join(clean, "usr", "share", "portage", "config", "repos.conf"),
+		MakeGlobals:      filepath.Join(clean, "usr", "share", "portage", "config", "make.globals"),
+		ActiveProfile:    filepath.Join(clean, "etc", "portage", "make.profile"),
 	}
 }
 
