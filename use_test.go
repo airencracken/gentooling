@@ -117,3 +117,35 @@ func TestEvaluateUseCancellationAndInvalidPolicyAreTyped(t *testing.T) {
 		t.Fatalf("invalid policy error = %v", err)
 	}
 }
+
+func TestEvaluateMergedUseDeclarations(t *testing.T) {
+	id := PackageID{Category: "dev-python", Name: "clang", Version: "23.1.6"}
+	for _, a := range []UseDefault{UseDefaultUnspecified, UseDefaultEnabled, UseDefaultDisabled} {
+		for _, b := range []UseDefault{UseDefaultUnspecified, UseDefaultEnabled, UseDefaultDisabled} {
+			decl := []UseDeclaration{{Name: "test", Default: a}, {Name: "test", Default: b}}
+			for _, override := range []bool{false, true} {
+				want := a
+				if b != UseDefaultUnspecified {
+					want = b
+				}
+				enabled := want == UseDefaultEnabled
+				cfg := EffectiveConfig{}
+				if override {
+					enabled = !enabled
+					cfg.UserUse = []FlagChange{{Name: "test", Enabled: enabled}}
+				}
+				got, err := cfg.EvaluateUse(t.Context(), PackageContext{ID: id, DeclaredUse: decl})
+				d, found := got.Decision("test")
+				if err != nil || !found || len(got.Decisions) != 1 || d.Default != want || d.Enabled != enabled {
+					t.Errorf("declarations %+v, user override %v: %+v %v", decl, override, got, err)
+				}
+			}
+		}
+	}
+	for _, bad := range []UseDeclaration{{Name: "test", Default: UseDefault(255)}, {Name: "+test"}, {Name: "_test"}} {
+		_, err := (EffectiveConfig{}).EvaluateUse(t.Context(), PackageContext{ID: id, DeclaredUse: []UseDeclaration{{Name: "test"}, bad}})
+		if !errors.Is(err, ErrInvalidData) {
+			t.Errorf("accepted invalid declaration %+v: %v", bad, err)
+		}
+	}
+}

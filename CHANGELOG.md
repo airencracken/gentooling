@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Merge repeated IUSE declarations from the ebuild and its eclasses.
+  The last explicit default applies until local policy overrides it.
 - Limit `CONTENTS` reads with `InstalledOptions.ContentsFor` while
   preserving the full installed dependency inventory.
 - Limit repository reads to a category or package with `CandidateOptions`.

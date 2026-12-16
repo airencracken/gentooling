@@ -62,18 +62,24 @@ func (config EffectiveConfig) EvaluateUse(ctx context.Context, packageContext Pa
 	decisions := make(map[string]*UseDecision, len(packageContext.DeclaredUse))
 	declared := make(map[string]bool, len(packageContext.DeclaredUse))
 	for _, declaration := range packageContext.DeclaredUse {
-		if !ValidUseName(declaration.Name) || declared[declaration.Name] {
-			return UseEvaluation{}, fmt.Errorf("%w: invalid or duplicate IUSE declaration %q", ErrInvalidData, declaration.Name)
+		if !ValidUseName(declaration.Name) || declaration.Default > UseDefaultDisabled {
+			return UseEvaluation{}, fmt.Errorf("%w: invalid IUSE declaration %q", ErrInvalidData, declaration.Name)
 		}
-		declared[declaration.Name] = true
-		enabled := declaration.Default == UseDefaultEnabled
-		decision := &UseDecision{Name: declaration.Name, Enabled: enabled, Default: declaration.Default}
+		// Eclasses and the ebuild can declare the same flag. A bare
+		// declaration adds membership without clearing an explicit default.
+		decision := decisions[declaration.Name]
+		if decision == nil {
+			decision = &UseDecision{Name: declaration.Name}
+			decisions[declaration.Name] = decision
+			declared[declaration.Name] = true
+		}
 		if declaration.Default != UseDefaultUnspecified {
+			decision.Default = declaration.Default
+			decision.Enabled = declaration.Default == UseDefaultEnabled
 			decision.Evidence = append(decision.Evidence, UseEvidence{
-				Enabled: enabled, Kind: "iuse-default", Layer: "package",
+				Enabled: decision.Enabled, Kind: "iuse-default", Layer: "package",
 			})
 		}
-		decisions[declaration.Name] = decision
 	}
 	applyChange := func(change FlagChange, kind string) {
 		if change.Name == "*" && !change.Enabled {
