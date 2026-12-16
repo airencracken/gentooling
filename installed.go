@@ -425,7 +425,15 @@ func readInstalledRecord(dir string, id PackageID, options InstalledOptions) (In
 			return InstalledPackage{}, []Issue{issue}, nil, false
 		}
 	}
-	slot, subslot := splitSlot(values["SLOT"])
+	slot, subslot, valid := splitSlot(values["SLOT"])
+	if !valid || !ValidRepositoryName(values["repository"]) {
+		field := "SLOT"
+		if valid {
+			field = "repository"
+		}
+		issue := newIssue(IssueInvalidMetadata, filepath.Join(dir, field), &id, "invalid installed "+field, errors.Join(ErrCorruptRecord, ErrInvalidData))
+		return InstalledPackage{}, []Issue{issue}, nil, false
+	}
 	id.Slot, id.Subslot, id.Repository = slot, subslot, values["repository"]
 	if options.IncludeContents && (options.ContentsFor == nil || options.ContentsFor(id)) {
 		value, snapshot, issue := readRegularFile(filepath.Join(dir, "CONTENTS"), id, true)
@@ -580,11 +588,9 @@ func parseOptionalInt(dir string, id PackageID, name, value string, issues []Iss
 	return 0, append(issues, issue)
 }
 
-func splitSlot(value string) (string, string) {
-	if slot, subslot, ok := strings.Cut(value, "/"); ok {
-		return slot, subslot
-	}
-	return value, ""
+func splitSlot(value string) (string, string, bool) {
+	slot, subslot, explicit := strings.Cut(value, "/")
+	return slot, subslot, ValidSlotName(slot) && (!explicit || ValidSlotName(subslot))
 }
 
 func sortInventory(result *InstalledInventory) {

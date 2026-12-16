@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject invalid repository identities and invalid slot or subslot names
+  consistently across configuration, installed and cached package readers.
 - Read the target root's shipped repos.conf on stage3 systems. Local
   settings override individual keys and retain the location's source.
 - Merge repeated IUSE declarations from the ebuild and its eclasses.

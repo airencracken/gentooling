@@ -79,7 +79,7 @@ func ReadRepositories(ctx context.Context, paths SystemPaths) ([]Repository, err
 			}
 			continue
 		}
-		if section.name == "" || !validRepositoryName(section.name) {
+		if !ValidRepositoryName(section.name) {
 			return nil, fmt.Errorf("%w: invalid repository section %q at %s", ErrInvalidData, section.name, section.source)
 		}
 		if previous, exists := byName[section.name]; exists {
@@ -307,20 +307,6 @@ func orderRepositories(names []string, repositories map[string]Repository) ([]Re
 		}
 	}
 	return result, nil
-}
-
-func validRepositoryName(value string) bool {
-	if value == "" {
-		return false
-	}
-	for index := range len(value) {
-		character := value[index]
-		if !(character >= 'A' && character <= 'Z' || character >= 'a' && character <= 'z' ||
-			character >= '0' && character <= '9' || character == '_' || character == '-') {
-			return false
-		}
-	}
-	return true
 }
 
 func cloneRepositories(input []Repository) []Repository {

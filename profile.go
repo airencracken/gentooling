@@ -355,8 +355,8 @@ func resolveProfileParent(current, parent string, repositories map[string]string
 func profileRepositories(active string, configured []RepositoryPath) (map[string]string, error) {
 	result := make(map[string]string)
 	for _, repository := range configured {
-		if repository.Name == "" || repository.Path == "" {
-			return nil, fmt.Errorf("%w: repository name and path are required", ErrInvalidData)
+		if !ValidRepositoryName(repository.Name) || repository.Path == "" {
+			return nil, fmt.Errorf("%w: valid repository name and path are required", ErrInvalidData)
 		}
 		if _, exists := result[repository.Name]; exists {
 			return nil, fmt.Errorf("%w: duplicate repository %q", ErrInvalidData, repository.Name)

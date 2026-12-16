@@ -132,7 +132,7 @@ func ReadKernelRequirements(ctx context.Context, candidate RepositoryCandidate, 
 	if !found {
 		return KernelRequirementSet{}, fmt.Errorf("%w: repository %q is unavailable for %s", ErrInvalidData, candidate.ID.Repository, candidate.ID.CPV())
 	}
-	if !validRepositoryName(repository.Name) || !filepath.IsAbs(repository.Location) {
+	if !ValidRepositoryName(repository.Name) || !filepath.IsAbs(repository.Location) {
 		return KernelRequirementSet{}, fmt.Errorf("%w: invalid repository %q at %q", ErrInvalidData, repository.Name, repository.Location)
 	}
 	result := KernelRequirementSet{Package: candidate.ID}

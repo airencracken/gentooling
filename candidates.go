@@ -74,7 +74,7 @@ func ReadRepositoryCandidates(ctx context.Context, repositories []Repository, op
 	var tasks []candidateTask
 	var issues []Issue
 	for _, repository := range repositories {
-		if !validRepositoryName(repository.Name) || !filepath.IsAbs(repository.Location) {
+		if !ValidRepositoryName(repository.Name) || !filepath.IsAbs(repository.Location) {
 			return CandidateInventory{}, fmt.Errorf("%w: candidate repository has invalid name or location: %q at %q", ErrInvalidData, repository.Name, repository.Location)
 		}
 		discovered, discoveredIssues, err := candidateTasks(ctx, repository, options)
@@ -275,7 +275,12 @@ func readRepositoryCandidate(task candidateTask, options CandidateOptions) (Repo
 		issue := Issue{Code: IssueInvalidMetadata, Path: task.path, Package: &id, Message: "candidate metadata lacks EAPI or SLOT", Cause: ErrInvalidData}
 		return RepositoryCandidate{}, &issue
 	}
-	id.Slot, id.Subslot, _ = strings.Cut(values["SLOT"], "/")
+	slot, subslot, valid := splitSlot(values["SLOT"])
+	if !valid {
+		issue := newIssue(IssueInvalidMetadata, task.path, &id, "invalid candidate SLOT", ErrInvalidData)
+		return RepositoryCandidate{}, &issue
+	}
+	id.Slot, id.Subslot = slot, subslot
 	inherited := strings.Fields(values["INHERITED"])
 	if len(inherited) == 0 {
 		fields := strings.Fields(values["_eclasses_"])
