@@ -66,16 +66,32 @@ type UseState struct {
 	Caller   map[string]bool
 }
 
-// ParseAtom parses a package dependency atom. A version requires an operator.
+type atomContext uint8
+
+const (
+	queryAtom atomContext = iota
+	sourceAtom
+	allowCPV
+)
+
+// ParseAtom parses a package query, including repository qualifiers and
+// recorded slot bindings. A version requires an operator.
 func ParseAtom(raw string) (Atom, error) {
-	atom, err := parseAtom(raw, false)
+	return parseAtom(raw, queryAtom)
+}
+
+// ParseSourceAtom parses a single unblocked dependency atom as written by
+// an EAPI 7, 8 or 9 ebuild. The caller validates the surrounding expression
+// (including PDEPEND and any-of restrictions) and the owner's IUSE_EFFECTIVE.
+func ParseSourceAtom(raw string) (Atom, error) {
+	a, err := parseAtom(raw, sourceAtom)
 	if err != nil {
 		return Atom{}, err
 	}
-	if atom.Version != nil && atom.Op == OpNone {
-		return Atom{}, fmt.Errorf("%w: versioned package atom %q requires an operator", ErrInvalidData, raw)
+	if a.Repo != "" || a.SlotOp == SlotOpEq && a.Subslot != "" {
+		return Atom{}, fmt.Errorf("%w: repository or recorded binding in source atom %q", ErrInvalidData, raw)
 	}
-	return atom, nil
+	return a, nil
 }
 
 // ParsePackageAtom is the pointer-returning compatibility form of ParseAtom.
@@ -89,7 +105,7 @@ func ParsePackageAtom(raw string) (*Atom, error) {
 
 // Parse accepts either a package atom or a bare CPV identity.
 func Parse(raw string) (*Atom, error) {
-	parsed, err := parseAtom(raw, true)
+	parsed, err := parseAtom(raw, allowCPV)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +115,7 @@ func Parse(raw string) (*Atom, error) {
 // ParsePackageVersion parses a CPV. Unlike ParseAtom, it accepts a version
 // without a dependency operator.
 func ParsePackageVersion(raw string) (Atom, error) {
-	return parseAtom(raw, true)
+	return parseAtom(raw, allowCPV)
 }
 
 // ParseVersion parses a Gentoo version.
@@ -116,7 +132,7 @@ func ParseVersion(raw string) (*Version, error) {
 	return &Version{Raw: raw, Revision: revision}, nil
 }
 
-func parseAtom(raw string, allowBareVersion bool) (Atom, error) {
+func parseAtom(raw string, context atomContext) (Atom, error) {
 	if raw == "" || strings.TrimSpace(raw) != raw {
 		return Atom{}, fmt.Errorf("%w: atom %q", ErrInvalidData, raw)
 	}
@@ -142,7 +158,7 @@ func parseAtom(raw string, allowBareVersion bool) (Atom, error) {
 		if !strings.HasSuffix(raw, "]") {
 			return Atom{}, fmt.Errorf("%w: unterminated USE dependency", ErrInvalidData)
 		}
-		parsed, err := parseUseDependencies(raw[open+1 : len(raw)-1])
+		parsed, err := parseUseDependencies(raw[open+1:len(raw)-1], context)
 		if err != nil {
 			return Atom{}, err
 		}
@@ -205,17 +221,18 @@ func parseAtom(raw string, allowBareVersion bool) (Atom, error) {
 	if result.Op != OpNone && result.Version == nil {
 		return Atom{}, fmt.Errorf("%w: atom operator requires a version", ErrInvalidData)
 	}
-	if result.Version != nil && result.Op == OpNone && !allowBareVersion {
+	if result.Version != nil && result.Op == OpNone && context != allowCPV {
 		return Atom{}, fmt.Errorf("%w: versioned package atom requires an operator", ErrInvalidData)
 	}
 	return result, nil
 }
 
-func parseUseDependencies(raw string) ([]UseFlag, error) {
+func parseUseDependencies(raw string, context atomContext) ([]UseFlag, error) {
 	if raw == "" {
 		return nil, fmt.Errorf("%w: empty USE dependency", ErrInvalidData)
 	}
 	seen := make(map[string]bool)
+	defaults := make(map[string]*bool)
 	result := make([]UseFlag, 0)
 	for _, original := range strings.Split(raw, ",") {
 		if original == "" {
@@ -238,12 +255,21 @@ func parseUseDependencies(raw string) ([]UseFlag, error) {
 			item.Default = &value
 			token = token[:len(token)-3]
 		}
-		if token == "" || !ValidUseName(token) || seen[token] ||
+		if token == "" || !ValidUseName(token) || seen[original] ||
 			item.Negated && !item.Conditional && !item.Equal ||
 			!item.Enabled && (item.Conditional || item.Equal) {
 			return nil, fmt.Errorf("%w: USE dependency %q", ErrInvalidData, original)
 		}
-		seen[token], item.Name = true, token
+		// In source, every requirement participates in the conjunction,
+		// including repetitions. Keep the query API's duplicate check.
+		if context != sourceAtom {
+			seen[original] = true
+		}
+		if prev, found := defaults[token]; found && prev != item.Default &&
+			(prev == nil || item.Default == nil || *prev != *item.Default) {
+			return nil, fmt.Errorf("%w: inconsistent USE defaults for %q", ErrInvalidData, token)
+		}
+		defaults[token], item.Name = item.Default, token
 		result = append(result, item)
 	}
 	return result, nil
@@ -266,6 +292,14 @@ func (version *Version) Compare(other *Version) int {
 	return compareNumeric(version.RevisionText(), other.RevisionText())
 }
 
+// EffectiveSubslot returns the implicit subslot when SLOT omits one.
+func (p PackageID) EffectiveSubslot() string {
+	if p.Subslot == "" {
+		return p.Slot
+	}
+	return p.Subslot
+}
+
 // Matches reports whether a package and its USE state satisfy the atom.
 func (atom Atom) Matches(packageID PackageID, use UseState) (bool, error) {
 	if atom.Category == "" || atom.Package == "" {
@@ -274,7 +308,7 @@ func (atom Atom) Matches(packageID PackageID, use UseState) (bool, error) {
 	if atom.Category != packageID.Category || atom.Package != packageID.Name ||
 		atom.Repo != "" && atom.Repo != packageID.Repository ||
 		atom.Slot != "" && atom.Slot != packageID.Slot ||
-		atom.Subslot != "" && atom.Subslot != packageID.Subslot {
+		atom.Subslot != "" && atom.Subslot != packageID.EffectiveSubslot() {
 		return false, nil
 	}
 	if atom.Version != nil {
@@ -307,23 +341,25 @@ func (atom Atom) Matches(packageID PackageID, use UseState) (bool, error) {
 		}
 	}
 	for _, dependency := range atom.UseFlags {
-		declared := use.Declared[dependency.Name]
+		required := dependency.Enabled
+		caller := use.Caller[dependency.Name]
+		switch {
+		case dependency.Conditional:
+			if caller == dependency.Negated {
+				continue
+			}
+			// !x? fires when the caller has x disabled and then
+			// requires x disabled on the provider too.
+			required = caller
+		case dependency.Equal:
+			required = caller != dependency.Negated
+		}
 		target := use.Enabled[dependency.Name]
-		if !declared {
+		if !use.Declared[dependency.Name] {
 			if dependency.Default == nil {
 				return false, nil
 			}
 			target = *dependency.Default
-		}
-		required := dependency.Enabled
-		if dependency.Conditional || dependency.Equal {
-			required = use.Caller[dependency.Name]
-			if dependency.Negated {
-				required = !required
-			}
-			if dependency.Conditional && !required {
-				continue
-			}
 		}
 		if target != required {
 			return false, nil

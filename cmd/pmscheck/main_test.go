@@ -10,11 +10,11 @@ import (
 )
 
 func TestPortableSuite(t *testing.T) {
-	if err := run("", false, nil, io.Discard); err != nil {
+	if err := run("", "", false, nil, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := run("", true, nil, &out); err != nil {
+	if err := run("", "", true, nil, &out); err != nil {
 		t.Fatal(err)
 	}
 	decoder := json.NewDecoder(&out)
@@ -37,7 +37,7 @@ func TestPortableSuite(t *testing.T) {
 		}
 		counts[test.EAPI]++
 	}
-	if counts["7"] != 3307 || counts["8"] != 3307 || counts["9"] != 3704 {
+	if counts["7"] != 4230 || counts["8"] != 4230 || counts["9"] != 4627 {
 		t.Fatal(counts)
 	}
 }
@@ -88,7 +88,7 @@ func TestAdapterProtocol(t *testing.T) {
 	}
 	for _, mode := range []string{"pass", "fail"} {
 		t.Setenv("GENTOOLING_PMSCHECK_TEST_CHILD", mode)
-		err := run("", false, []string{os.Args[0], "-test.run=^TestAdapterProtocol$"}, io.Discard)
+		err := run("", "", false, []string{os.Args[0], "-test.run=^TestAdapterProtocol$"}, io.Discard)
 		if (err == nil) != (mode == "pass") {
 			t.Errorf("%s: %v", mode, err)
 		}
@@ -97,10 +97,53 @@ func TestAdapterProtocol(t *testing.T) {
 
 func TestScopedRun(t *testing.T) {
 	var out bytes.Buffer
-	if err := run("match", false, nil, &out); err != nil || out.String() != "Passed 60 cases for match only.\n" {
+	if err := run("match", "", false, nil, &out); err != nil || out.String() != "Passed 60 cases for match only.\n" {
 		t.Fatalf("scope %v %q", err, out.String())
 	}
-	if err := run("typo", false, nil, io.Discard); err == nil {
+	if err := run("typo", "", false, nil, io.Discard); err == nil {
 		t.Fatal("unknown operation passed")
+	}
+}
+
+func TestEditionScope(t *testing.T) {
+	for _, tc := range []struct {
+		op, eapi string
+		count    int
+		section  string
+	}{
+		{"use-match", "7", 826, "8.2.6.4"},
+		{"use-match", "8", 826, "8.3.4"},
+		{"slot-match", "7", 50, "8.2.6.3"},
+		{"slot-match", "9", 50, "8.3.3"},
+		{"source-atom", "8", 47, ""},
+		{"", "9", 4627, ""},
+	} {
+		var out bytes.Buffer
+		if err := run(tc.op, tc.eapi, true, nil, &out); err != nil {
+			t.Fatal(err)
+		}
+		dec := json.NewDecoder(&out)
+		prev := 0
+		for i := 0; i < tc.count; i++ {
+			var row trial
+			if err := dec.Decode(&row); err != nil {
+				t.Fatal(err)
+			}
+			if row.ID <= prev || row.EAPI != tc.eapi || tc.op != "" && row.Op != tc.op || tc.section != "" && row.Section != tc.section {
+				t.Fatalf("wrong case for %+v: %+v", tc, row)
+			}
+			prev = row.ID
+		}
+		if err := dec.Decode(new(trial)); err != io.EOF {
+			t.Fatalf("extra cases for %+v", tc)
+		}
+	}
+	for _, api := range []string{"6", "07", "10"} {
+		if err := run("", api, false, nil, io.Discard); err == nil {
+			t.Errorf("unknown EAPI %s passed", api)
+		}
+	}
+	if err := run("eclass", "8", true, nil, io.Discard); err == nil {
+		t.Fatal("empty selection passed")
 	}
 }

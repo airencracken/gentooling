@@ -1,40 +1,81 @@
-"""Optional match adapter for locally installed Gentoo package managers."""
+"""Optional dependency adapter for locally installed Gentoo libraries."""
 import argparse
 import json
 import sys
+from types import SimpleNamespace
 
 
-def matcher(name):
-	if name == "portage":
-		from portage.dep import Atom, match_from_list
-		from portage.exception import InvalidAtom as Rejected
+def portage_match(api, op, args):
+	from portage.dep import Atom, match_from_list
 
-		def matches(api, query, candidate):
-			return bool(match_from_list(Atom(query, eapi=api), [candidate]))
-	else:
-		from pkgcore.ebuild.atom import atom
-		from pkgcore.ebuild.cpv import VersionedCPV
-		from pkgcore.ebuild.errors import MalformedAtom as Rejected
+	query = Atom(args[0], eapi=api)
+	if op == "source-atom":
+		return True
+	if op == "match":
+		return bool(match_from_list(query, ["cat/pkg-" + args[1]]))
 
-		def matches(api, query, candidate):
-			return atom(query, eapi=api).match(VersionedCPV(candidate))
-	return matches, Rejected
+	from portage.versions import _pkg_str
+
+	candidate = _pkg_str("cat/pkg-1", slot=args[1] if op == "slot-match" else "0", eapi=api)
+	if op == "use-match":
+		from _emerge.Package import Package
+
+		iuse = Package._iuse(candidate, args[1].split(), lambda flag: False, api)
+		object.__setattr__(candidate, "iuse", iuse)
+		object.__setattr__(candidate, "use", SimpleNamespace(enabled=frozenset(args[2].split())))
+		query = query.evaluate_conditionals(frozenset(args[3].split()))
+	return bool(match_from_list(query, [candidate]))
+
+
+def pkgcore_match(api, op, args):
+	from pkgcore.ebuild.atom import atom
+	from pkgcore.ebuild.cpv import VersionedCPV
+
+	query = atom(args[0], eapi=api)
+	if op == "source-atom":
+		return True
+	if op == "match":
+		return query.match(VersionedCPV("cat/pkg-" + args[1]))
+
+	from pkgcore.ebuild.eapi import get_eapi
+	from pkgcore.ebuild.ebuild_src import package
+	from pkgcore.package.mutated import MutatedPkg
+
+	# Let pkgcore calculate IUSE, slot and implicit subslot from metadata.
+	pkg = package(None, None, "cat", "pkg", "1")
+	object.__setattr__(pkg, "eapi", get_eapi(api))
+	data = {"SLOT": args[1] if op == "slot-match" else "0"}
+	enabled = frozenset()
+	if op == "use-match":
+		data["IUSE"] = args[1]
+		enabled = frozenset(args[2].split())
+		evaluated = []
+		query.evaluate_conditionals(None, evaluated, frozenset(args[3].split()))
+		(query,) = evaluated
+	object.__setattr__(pkg, "data", data)
+	candidate = MutatedPkg(pkg, {"use": enabled})
+	return query.match(candidate)
 
 
 def main():
 	parser = argparse.ArgumentParser(description=__doc__)
 	parser.add_argument("manager", choices=("portage", "pkgcore"))
-	matches, rejected = matcher(parser.parse_args().manager)
+	if parser.parse_args().manager == "portage":
+		from portage.exception import InvalidAtom as rejected
+		match = portage_match
+	else:
+		from pkgcore.ebuild.errors import MalformedAtom as rejected
+		match = pkgcore_match
 	for line in sys.stdin:
 		case = json.loads(line)
-		if case["op"] != "match":
-			raise ValueError("use pmscheck -op match")
-		query, version = case["args"]
+		op = case["op"]
+		if op not in ("match", "source-atom", "slot-match", "use-match"):
+			raise ValueError("select match, source-atom, slot-match or use-match with -op")
 		try:
-			result = matches(case["eapi"], query, "cat/pkg-" + version)
+			result = match(case["eapi"], op, case["args"])
 			got = "true" if result else "false"
 		except rejected:
-			got = "rejected"
+			got = "false" if op == "source-atom" else "rejected"
 		print(json.dumps({"id": case["id"], "got": got}))
 
 

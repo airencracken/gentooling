@@ -3,6 +3,7 @@ package gentooling_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"testing"
 
@@ -217,4 +218,21 @@ func TestNewsAndPreservedLibraryPublicContracts(t *testing.T) {
 	if record.Owner.CPV() != "dev-libs/example-1" {
 		t.Fatalf("preserved owner = %+v", record.Owner)
 	}
+}
+
+func ExampleParseSourceAtom() {
+	dep, err := gentooling.ParseSourceAtom("dev-libs/example:2/2[!debug?,ssl(+)]")
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	id := gentooling.PackageID{Category: "dev-libs", Name: "example", Version: "1", Slot: "2"}
+	// The caller has debug off. The provider declares debug and omits ssl.
+	state := gentooling.UseState{Declared: map[string]bool{"debug": true}}
+	fmt.Println(dep.Matches(id, state))
+	state.Enabled = map[string]bool{"debug": true}
+	fmt.Println(dep.Matches(id, state))
+	// Output:
+	// true <nil>
+	// false <nil>
 }

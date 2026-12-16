@@ -8,7 +8,10 @@
 - Compare unbounded revisions and match wildcards at component boundaries.
   Use `RevisionText()` for the original digits. The existing integer field
   saturates at the platform maximum.
-- Add [portable PMS identity tests](cmd/pmscheck/README.md) and JSON Lines export.
+- Apply implicit subslots and negated USE conditions when matching providers.
+  Use `ParseSourceAtom` for ebuild dependencies with repeated constraints.
+- Add [portable PMS identity and dependency tests](cmd/pmscheck/README.md)
+  with JSON Lines export and filters by EAPI and operation.
 
 ## v0.11.1
 

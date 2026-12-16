@@ -175,8 +175,8 @@ See [COMPATIBILITY.md](COMPATIBILITY.md) for the pre-1.0 API policy.
 
 ## Test another package manager
 
-Run `go run ./cmd/pmscheck` to check Gentooling's name, version and
-operator behavior. The [portable test guide](cmd/pmscheck/README.md)
+Run `go run ./cmd/pmscheck` to check Gentooling's name, version, slot
+and USE dependency behavior. The [portable test guide](cmd/pmscheck/README.md)
 shows how to export JSON Lines or attach an adapter in any language.
 
 Use `ParsePackageID` for installed identities and `ParseAtom` for constraints.

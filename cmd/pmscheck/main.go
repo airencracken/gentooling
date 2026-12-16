@@ -1,4 +1,4 @@
-// Command pmscheck exercises the repository's portable identity cases.
+// Command pmscheck exercises the repository's portable PMS cases.
 // With no adapter, it runs against Gentooling itself.
 package main
 
@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
+	"strings"
 
 	"github.com/airencracken/gentooling"
 )
@@ -63,6 +64,7 @@ func cases(data []byte) ([]trial, error) {
 		return nil, fmt.Errorf("empty corpus")
 	}
 	rows = append(rows, boundaries()...)
+	rows = append(rows, dependencies()...)
 	seen := map[string]bool{}
 	for i, row := range rows {
 		key := fmt.Sprintf("%s %q", row.Op, row.Args)
@@ -70,7 +72,11 @@ func cases(data []byte) ([]trial, error) {
 		switch row.Op {
 		case "compare":
 			valid = len(row.Args) == 2 && (row.Want == "-1" || row.Want == "0" || row.Want == "1")
-		case "match":
+		case "source-atom":
+			valid = valid && len(row.Args) == 1
+		case "use-match":
+			valid = valid && len(row.Args) == 4
+		case "match", "slot-match":
 			valid = valid && len(row.Args) == 2
 		default:
 			valid = valid && syntax[row.Op] != nil && len(row.Args) == 1
@@ -96,8 +102,8 @@ func cases(data []byte) ([]trial, error) {
 					section = "3.1.8"
 				}
 			}
-			if api == "7" && row.Op == "match" {
-				section = "8.2.6.1"
+			if api == "7" {
+				section = strings.Replace(section, "8.3.", "8.2.6.", 1)
 			}
 			tests = append(tests, trial{request{len(tests) + 1, api, row.Op, row.Args}, section, row.Want})
 		}
@@ -108,6 +114,28 @@ func cases(data []byte) ([]trial, error) {
 func evaluate(r request) (string, error) {
 	if check := syntax[r.Op]; check != nil {
 		return strconv.FormatBool(check(r.Args[0])), nil
+	}
+	switch r.Op {
+	case "source-atom":
+		_, err := gentooling.ParseSourceAtom(r.Args[0])
+		return strconv.FormatBool(err == nil), nil
+	case "slot-match", "use-match":
+		id := gentooling.PackageID{Category: "cat", Name: "pkg", Version: "1"}
+		var use gentooling.UseState
+		var a gentooling.Atom
+		var err error
+		if r.Op == "slot-match" {
+			id.Slot, id.Subslot, _ = strings.Cut(r.Args[1], "/")
+			a, err = gentooling.ParseAtom(r.Args[0])
+		} else {
+			use = gentooling.UseState{Declared: flagSet(r.Args[1]), Enabled: flagSet(r.Args[2]), Caller: flagSet(r.Args[3])}
+			a, err = gentooling.ParseSourceAtom(r.Args[0])
+		}
+		if err != nil {
+			return "", err
+		}
+		ok, err := a.Matches(id, use)
+		return strconv.FormatBool(ok), err
 	}
 	b, err := gentooling.ParseVersion(r.Args[1])
 	if err != nil {
@@ -155,20 +183,20 @@ func verify(tests []trial, answers io.Reader, report io.Writer) error {
 	return nil
 }
 
-func run(op string, export bool, cmd []string, out io.Writer) error {
+func run(op, eapi string, export bool, cmd []string, out io.Writer) error {
 	tests, err := cases(catalog)
 	if err != nil {
 		return err
 	}
-	if op != "" {
+	if op != "" || eapi != "" {
 		selected := tests[:0]
 		for _, t := range tests {
-			if t.Op == op {
+			if (op == "" || t.Op == op) && (eapi == "" || t.EAPI == eapi) {
 				selected = append(selected, t)
 			}
 		}
 		if len(selected) == 0 {
-			return fmt.Errorf("no cases for operation %q", op)
+			return fmt.Errorf("no cases for operation %q and EAPI %q", op, eapi)
 		}
 		tests = selected
 	}
@@ -213,8 +241,14 @@ func run(op string, export bool, cmd []string, out io.Writer) error {
 	if err := verify(tests, &answers, out); err != nil {
 		return err
 	}
-	if op == "" {
-		fmt.Fprintf(out, "Passed %d identity cases across EAPIs 7, 8 and 9.\n", len(tests))
+	if eapi != "" {
+		fmt.Fprintf(out, "Passed %d cases for EAPI %s", len(tests), eapi)
+		if op != "" {
+			fmt.Fprintf(out, " (%s)", op)
+		}
+		fmt.Fprintln(out, ".")
+	} else if op == "" {
+		fmt.Fprintf(out, "Passed %d PMS cases across EAPIs 7, 8 and 9.\n", len(tests))
 	} else {
 		fmt.Fprintf(out, "Passed %d cases for %s only.\n", len(tests), op)
 	}
@@ -222,10 +256,11 @@ func run(op string, export bool, cmd []string, out io.Writer) error {
 }
 
 func main() {
+	eapi := flag.String("eapi", "", "run only this EAPI (7, 8 or 9)")
 	op := flag.String("op", "", "run only this operation (default all)")
 	export := flag.Bool("export", false, "write JSON Lines cases, expected answers and PMS sections")
 	flag.Parse()
-	if err := run(*op, *export, flag.Args(), os.Stdout); err != nil {
+	if err := run(*op, *eapi, *export, flag.Args(), os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

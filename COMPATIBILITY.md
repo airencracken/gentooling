@@ -68,3 +68,18 @@ To repeat, run `GOMAXPROCS=1 go test -run '^$' -bench BenchmarkPMSIdentity -benc
 with the same benchmark function in both trees. Alternate order, discard
 one warmup per tree and compare the medians of seven samples. Timings
 cover parsing one identity in memory.
+
+## Dependency atoms in EAPIs 7–9
+
+Use `ParseSourceAtom` for one unblocked atom in an ebuild. It preserves
+repeated constraints, including `[x,x]`, and rejects repository qualifiers
+and saved bindings such as `:2/3=`. The caller still checks group context,
+dependency field and owner declarations. `ParseAtom` accepts saved
+bindings and repository qualifiers for queries. It still rejects exact
+duplicate USE tokens. Both APIs require consistent defaults per flag.
+
+`Atom.Matches` uses `PackageID.EffectiveSubslot()` when matching a
+subslot. Supply referenceable flags in `UseState.Declared`, provider
+selections in `Enabled` and caller selections in `Caller`. Set a map
+value to true for membership. An inactive conditional imposes no match
+constraint. A missing active flag requires an explicit default.
