@@ -25,6 +25,7 @@ type EAPIFeatures struct {
 	IDepend, ArbitraryUpdateNames                 bool
 	StableDefaults, InheritProfileEAPI            bool
 	NetworkTestException, PrivilegedTestException bool
+	ShellOnlyVariables                            bool
 }
 
 // LookupEAPI returns no capabilities for an unknown identifier. An omitted
@@ -33,6 +34,7 @@ func LookupEAPI(name string) (f EAPIFeatures) {
 	switch name {
 	case "9":
 		f.PrivilegedTestException = true
+		f.ShellOnlyVariables = true
 		f.StableDefaults, f.InheritProfileEAPI = true, true
 		fallthrough
 	case "8":

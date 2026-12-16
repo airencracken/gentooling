@@ -178,3 +178,10 @@ In ebuild metadata `-*` leaves listed architectures intact. In user
 policy it resets earlier acceptance. Profile inspection rejects unknown
 EAPIs in any selected layer, including the owning repository. The graph
 reader remains available for diagnosis.
+
+For PMS 5.3.2 and 11.1, call `ProfileShellVariables` with the ebuild EAPI
+and profile values before applying `ENV_UNSET`. This preserves the names of
+USE expansion groups even when their controlling lists are hidden.
+`ExcludePhaseVariable` handles the fixed incoming exclusions for EAPIs
+7–9. Apply the profile unset list separately at startup. Preserve subsequent
+ebuild exports between phases. See the [portable phase fixtures](cmd/pmscheck/README.md#phase-environments).

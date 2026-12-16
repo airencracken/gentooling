@@ -335,3 +335,24 @@ report the ordered system set, whether a stable keyword is required and
 the sorted enabled flags within the supplied IUSE. For example,
 `system=cat/base,cat/leaf stable=true use=base,drop,forced,restored,stable`.
 Compare all 54 results with `go run ./cmd/pmscheck -op profile-policy -- /path/to/adapter`.
+
+## Phase environments
+
+Export the separate executable corpus from the Gentooling checkout.
+
+```sh
+go run ./cmd/pmsenv > environments.jsonl
+```
+
+Each line describes one of 24 independent probes. The exporter never
+sources an ebuild. To test a package manager, use a disposable root with
+a minimal amd64 profile. Set its `eapi` file to `profile_eapi` and start
+`make.defaults` with `ARCH="amd64"`, `USE_EXPAND_UNPREFIXED="ARCH"`,
+`USE_EXPAND_IMPLICIT="ARCH"` and `USE_EXPAND_VALUES_ARCH="amd64"`.
+Append `defaults`. Write `ebuild` to `app-misc/state-probe/state-probe-1.ebuild`
+and each `eclasses` value to `eclass/NAME.eclass`. Run setup, unpack,
+prepare, configure, compile and install into a private image. Never merge it.
+
+Require exit status zero and the six `PMS_ENV_PHASE` lines in order,
+followed by one `PMS_ENV_OK`. A failed assertion names the affected
+setting. Keep setup failures separate from assertion failures.
