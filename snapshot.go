@@ -196,12 +196,14 @@ func (snapshot SystemSnapshot) EvaluateCandidate(ctx context.Context, id Package
 	if err != nil {
 		return ProspectiveCandidateEvaluation{}, err
 	}
+	flags, expr, parseErr := snapshot.Config.candidateUse(found)
 	use, err := snapshot.Config.EvaluateUse(ctx, PackageContext{
-		ID: found.ID, DeclaredUse: append([]UseDeclaration(nil), found.DeclaredUse...), Stable: visibility.Stable,
+		ID: found.ID, DeclaredUse: flags, Stable: visibility.Stable,
 	})
 	if err != nil {
 		return ProspectiveCandidateEvaluation{}, err
 	}
+	visibility.checkRequiredUse(found, use, expr, parseErr)
 	candidate := *found
 	candidate.Keywords = append([]string(nil), found.Keywords...)
 	candidate.DeclaredUse = append([]UseDeclaration(nil), found.DeclaredUse...)

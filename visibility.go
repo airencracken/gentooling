@@ -39,6 +39,8 @@ type VisibilityStatus string
 
 const (
 	VisibilityVisible                 VisibilityStatus = "visible"
+	VisibilityRequiredUseMasked       VisibilityStatus = "required_use_masked"
+	VisibilityInvalidRequiredUse      VisibilityStatus = "invalid_required_use"
 	VisibilityPackageMasked           VisibilityStatus = "package_masked"
 	VisibilityKeywordMasked           VisibilityStatus = "keyword_masked"
 	VisibilityUnsupportedArchitecture VisibilityStatus = "unsupported_architecture"

@@ -162,7 +162,7 @@ func (report *ProfileInspection) loadDefaults(ctx context.Context) error {
 	report.Config.UseExpand = strings.Fields(report.Config.Variables["USE_EXPAND"])
 	report.Config.UseExpandHidden = strings.Fields(report.Config.Variables["USE_EXPAND_HIDDEN"])
 	report.Config.UseExpandImplicit = strings.Fields(report.Config.Variables["USE_EXPAND_IMPLICIT"])
-	report.Config.ProfileUse, _ = configUseChanges(evaluated, report.Config.UseExpand)
+	report.Config.ProfileUse, _ = configUseChanges(evaluated, report.Config.UseExpand, strings.Fields(report.Config.Variables["USE_EXPAND_UNPREFIXED"]))
 	report.Config.AcceptKeywords = configKeywordChanges(evaluated)
 	return nil
 }

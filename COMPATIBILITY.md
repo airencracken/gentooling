@@ -44,6 +44,14 @@ Candidate visibility and USE evaluation performed through `SystemSnapshot` is
 bound to the candidates and policy retained in that stabilized snapshot. It
 never performs an implicit live repository lookup.
 
+For EAPIs 7–9, `SystemSnapshot.EvaluateCandidate` checks `REQUIRED_USE`
+after applying USE policy. Unmet and invalid constraints give
+`required_use_masked` and `invalid_required_use` respectively. If a keyword
+or package mask already applies it stays primary. Examine the `required-use`
+evidence for the expression and reason. Decisions include referenced implicit
+flags while the candidate's declared USE stays unchanged.
+`EffectiveConfig.EvaluateVisibility` alone checks only masks and keywords.
+
 ## Identity parsing changes
 
 Callers should handle `ErrInvalidData` for dotted package names, leading

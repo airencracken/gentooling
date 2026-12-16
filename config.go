@@ -82,8 +82,8 @@ func ReadEffectiveConfig(ctx context.Context, paths SystemPaths, options ConfigO
 		if err != nil {
 			return EffectiveConfig{}, fmt.Errorf("load make.globals: %w", err)
 		}
-		allAssignments = append(allAssignments, assignments...)
 		mergeConfigValues(values, assignments)
+		allAssignments = append(allAssignments, assignments...)
 	}
 	if paths.ActiveProfile != "" {
 		loaded, err := readActiveProfile(ctx, paths, true)
@@ -104,8 +104,8 @@ func ReadEffectiveConfig(ctx context.Context, paths SystemPaths, options ConfigO
 			for index := range assignments {
 				assignments[index].layer = "profile"
 			}
-			allAssignments = append(allAssignments, assignments...)
 			mergeConfigValues(values, assignments)
+			allAssignments = append(allAssignments, assignments...)
 		}
 	}
 	var userAssignments []configValue
@@ -118,17 +118,21 @@ func ReadEffectiveConfig(ctx context.Context, paths SystemPaths, options ConfigO
 	for index := range userAssignments {
 		userAssignments[index].layer = "user"
 	}
-	allAssignments = append(allAssignments, userAssignments...)
 	mergeConfigValues(values, userAssignments)
+	allAssignments = append(allAssignments, userAssignments...)
 
 	result := EffectiveConfig{Variables: make(map[string]string), Repositories: repositories, Profile: profile}
 	for name, value := range values {
 		result.Variables[name] = value.value
+		switch name {
+		case "IUSE_IMPLICIT", "USE_EXPAND", "USE_EXPAND_IMPLICIT", "USE_EXPAND_HIDDEN", "USE_EXPAND_UNPREFIXED":
+			result.Variables[name] = profileEffectiveValue(name, value.value)
+		}
 	}
 	result.UseExpand = strings.Fields(result.Variables["USE_EXPAND"])
 	result.UseExpandHidden = strings.Fields(result.Variables["USE_EXPAND_HIDDEN"])
 	result.UseExpandImplicit = strings.Fields(result.Variables["USE_EXPAND_IMPLICIT"])
-	result.ProfileUse, result.UserUse = configUseChanges(allAssignments, result.UseExpand)
+	result.ProfileUse, result.UserUse = configUseChanges(allAssignments, result.UseExpand, strings.Fields(result.Variables["USE_EXPAND_UNPREFIXED"]))
 	if paths.ConfigRoot != "" {
 		result.UserPackageUse, err = readConfigPackageRules(ctx, filepath.Join(paths.ConfigRoot, "package.use"))
 		if err != nil {
@@ -311,8 +315,8 @@ func configLineContinues(value string) bool {
 }
 
 func mergeConfigValues(destination map[string]configValue, assignments []configValue) {
-	for _, assignment := range assignments {
-		mergeConfigAssignment(destination, assignment)
+	for i, assignment := range assignments {
+		assignments[i].value = mergeConfigAssignment(destination, assignment)
 	}
 }
 
@@ -334,7 +338,7 @@ func mergeConfigAssignment(destination map[string]configValue, assignment config
 	return expanded
 }
 
-func configUseChanges(assignments []configValue, expand []string) ([]FlagChange, []FlagChange) {
+func configUseChanges(assignments []configValue, expand, unprefixed []string) ([]FlagChange, []FlagChange) {
 	var profile, user []FlagChange
 	add := func(raw string, source configValue) {
 		for _, token := range strings.Fields(raw) {
@@ -351,10 +355,10 @@ func configUseChanges(assignments []configValue, expand []string) ([]FlagChange,
 		expandSet[group] = true
 	}
 	for _, value := range assignments {
-		switch {
-		case value.name == "USE":
+		if value.name == "USE" || containsString(unprefixed, value.name) {
 			add(value.value, value)
-		case expandSet[value.name]:
+		}
+		if expandSet[value.name] {
 			var tokens []string
 			for _, item := range strings.Fields(value.value) {
 				negative := strings.HasPrefix(item, "-")
@@ -478,7 +482,7 @@ func asciiConfigLetter(value byte) bool {
 
 func incrementalConfigVariable(name string) bool {
 	switch name {
-	case "USE", "USE_EXPAND", "USE_EXPAND_HIDDEN", "USE_EXPAND_IMPLICIT", "FEATURES", "ACCEPT_KEYWORDS", "ACCEPT_LICENSE", "CONFIG_PROTECT", "CONFIG_PROTECT_MASK":
+	case "USE", "USE_EXPAND", "USE_EXPAND_HIDDEN", "USE_EXPAND_IMPLICIT", "USE_EXPAND_UNPREFIXED", "IUSE_IMPLICIT", "FEATURES", "ACCEPT_KEYWORDS", "ACCEPT_LICENSE", "CONFIG_PROTECT", "CONFIG_PROTECT_MASK":
 		return true
 	default:
 		return false
