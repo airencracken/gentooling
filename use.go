@@ -3,6 +3,8 @@ package gentooling
 import (
 	"context"
 	"fmt"
+	"iter"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -102,16 +104,14 @@ func (config EffectiveConfig) EvaluateUse(ctx context.Context, packageContext Pa
 		applyChange(change, "profile-use")
 	}
 	if config.Profile != nil {
-		if err := applyMatchingRules(ctx, config.Profile.PackageUse, packageContext.ID, declared, func(change FlagChange) {
-			applyChange(change, "profile-package-use")
-		}); err != nil {
+		if err := config.Profile.applyDefaults(ctx, packageContext, declared, applyChange); err != nil {
 			return UseEvaluation{}, err
 		}
 	}
 	for _, change := range config.UserUse {
 		applyChange(change, "user-use")
 	}
-	if err := applyMatchingRules(ctx, config.UserPackageUse, packageContext.ID, declared, func(change FlagChange) {
+	if err := applyMatchingRules(ctx, config.UserPackageUse, packageContext.ID, declared, false, func(change FlagChange) {
 		applyChange(change, "user-package-use")
 	}); err != nil {
 		return UseEvaluation{}, err
@@ -145,7 +145,38 @@ func (config EffectiveConfig) EvaluateUse(ctx context.Context, packageContext Pa
 	return result, nil
 }
 
-func applyMatchingRules(ctx context.Context, rules []PackageFlagRule, packageID PackageID, declared map[string]bool, apply func(FlagChange)) error {
+// PMS algorithm 5.1 checks for the positive flag first. Global
+// restrictions do this per file and package restrictions per matching
+// line. An entry in a subsequent layer or rule still overrides this one.
+func restrictionFlags(flags []string) iter.Seq2[int, string] {
+	return func(yield func(int, string) bool) {
+		var positives map[string]bool
+		for i, flag := range flags {
+			if name, negative := strings.CutPrefix(flag, "-"); negative {
+				if len(flags) <= 16 {
+					if slices.Contains(flags, name) {
+						continue
+					}
+				} else {
+					if positives == nil {
+						positives = make(map[string]bool, len(flags))
+						for _, value := range flags {
+							positives[value] = true
+						}
+					}
+					if positives[name] {
+						continue
+					}
+				}
+			}
+			if !yield(i, flag) {
+				return
+			}
+		}
+	}
+}
+
+func applyMatchingRules(ctx context.Context, rules []PackageFlagRule, packageID PackageID, declared map[string]bool, restriction bool, apply func(FlagChange)) error {
 	for _, rule := range rules {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -162,7 +193,11 @@ func applyMatchingRules(ctx context.Context, rules []PackageFlagRule, packageID 
 		if !matched {
 			continue
 		}
-		for _, raw := range rule.Flags {
+		entries := slices.All(rule.Flags)
+		if restriction {
+			entries = restrictionFlags(rule.Flags)
+		}
+		for _, raw := range entries {
 			apply(flagChange(raw, rule.Source, "package"))
 		}
 	}
@@ -193,17 +228,17 @@ func applyForceMaskLayer(ctx context.Context, layer ProfileLayer, packageContext
 			Enabled: present == enabled, Kind: kind, Source: policySource, Layer: "profile",
 		})
 	}
-	for index, raw := range layer.UseForce {
+	for index, raw := range restrictionFlags(layer.UseForce) {
 		apply(raw, "profile-force", true, true, false, source("use.force", index))
 	}
-	for index, raw := range layer.UseMask {
+	for index, raw := range restrictionFlags(layer.UseMask) {
 		apply(raw, "profile-mask", false, false, true, source("use.mask", index))
 	}
 	if packageContext.Stable {
-		for index, raw := range layer.UseStableForce {
+		for index, raw := range restrictionFlags(layer.UseStableForce) {
 			apply(raw, "profile-stable-force", true, true, false, source("use.stable.force", index))
 		}
-		for index, raw := range layer.UseStableMask {
+		for index, raw := range restrictionFlags(layer.UseStableMask) {
 			apply(raw, "profile-stable-mask", false, false, true, source("use.stable.mask", index))
 		}
 	}
@@ -224,7 +259,7 @@ func applyForceMaskLayer(ctx context.Context, layer ProfileLayer, packageContext
 		if set.stableOnly && !packageContext.Stable {
 			continue
 		}
-		err := applyMatchingRules(ctx, set.rules, packageContext.ID, declared, func(change FlagChange) {
+		err := applyMatchingRules(ctx, set.rules, packageContext.ID, declared, true, func(change FlagChange) {
 			raw := change.Name
 			if !change.Enabled {
 				raw = "-" + raw

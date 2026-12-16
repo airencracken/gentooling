@@ -86,9 +86,14 @@ func ReadEffectiveConfig(ctx context.Context, paths SystemPaths, options ConfigO
 		mergeConfigValues(values, assignments)
 	}
 	if paths.ActiveProfile != "" {
-		loaded, err := ReadProfile(ctx, paths)
+		loaded, err := readActiveProfile(ctx, paths, true)
 		if err != nil {
 			return EffectiveConfig{}, err
+		}
+		if paths.ConfigRoot != "" {
+			if err := appendLocalProfile(ctx, &loaded, filepath.Join(paths.ConfigRoot, "profile")); err != nil {
+				return EffectiveConfig{}, err
+			}
 		}
 		profile = &loaded
 		for _, layer := range loaded.Layers {
@@ -138,6 +143,39 @@ func ReadEffectiveConfig(ctx context.Context, paths SystemPaths, options ConfigO
 		return EffectiveConfig{}, err
 	}
 	return cloneEffectiveConfig(result), nil
+}
+
+// Portage appends the local profile after all repository parents, before
+// user configuration. It does not change the selected profile or follow a
+// parent file in the administrator's directory.
+func appendLocalProfile(ctx context.Context, profile *Profile, path string) error {
+	info, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("%w: local profile %q is not a directory", ErrInvalidData, path)
+	}
+	level, err := readProfileEAPI(path, "9")
+	if err != nil {
+		return err
+	}
+	layer, err := readProfileLayer(ctx, path, level, true)
+	if err != nil {
+		return err
+	}
+	if level == "9" {
+		if err := layer.readStableDefaults(ctx); err != nil {
+			return err
+		}
+	}
+	profile.Layers = append(profile.Layers, layer)
+	profile.Directories = append(profile.Directories, path)
+	mergeProfileLayer(profile, layer)
+	return nil
 }
 
 func readConfigAssignments(ctx context.Context, path string, required bool) ([]configValue, error) {

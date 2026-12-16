@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"iter"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -40,6 +42,8 @@ type ProfileLayer struct {
 	PackageUseStableForce []PackageFlagRule
 	PackageUseStableMask  []PackageFlagRule
 	useSources            map[string][]PolicySource
+	useStable             []FlagChange
+	packageUseStable      []PackageFlagRule
 }
 
 type Profile struct {
@@ -63,6 +67,10 @@ type Profile struct {
 // ReadProfile loads the active Portage profile in root-to-leaf order. All
 // cross-repository parents are resolved from explicit repository paths.
 func ReadProfile(ctx context.Context, paths SystemPaths) (Profile, error) {
+	return readActiveProfile(ctx, paths, false)
+}
+
+func readActiveProfile(ctx context.Context, paths SystemPaths, effective bool) (Profile, error) {
 	if err := ctx.Err(); err != nil {
 		return Profile{}, err
 	}
@@ -93,12 +101,16 @@ func ReadProfile(ctx context.Context, paths SystemPaths) (Profile, error) {
 	if err != nil {
 		return Profile{}, err
 	}
-	return ReadProfileDirectory(ctx, paths, resolved)
+	return readProfileDirectory(ctx, paths, resolved, effective)
 }
 
 // ReadProfileDirectory loads a specific profile without changing the active
 // selection or creating temporary filesystem adapters. Repositories are explicit.
 func ReadProfileDirectory(ctx context.Context, paths SystemPaths, target string) (Profile, error) {
+	return readProfileDirectory(ctx, paths, target, false)
+}
+
+func readProfileDirectory(ctx context.Context, paths SystemPaths, target string, effective bool) (Profile, error) {
 	if err := ctx.Err(); err != nil {
 		return Profile{}, err
 	}
@@ -116,8 +128,8 @@ func ReadProfileDirectory(ctx context.Context, paths SystemPaths, target string)
 
 	var order []string
 	layers := make(map[string]ProfileLayer)
-	seen, stack := make(map[string]bool), make(map[string]bool)
-	if err := collectProfile(ctx, target, repositories, seen, stack, &order, layers); err != nil {
+	stack := make(map[string]bool)
+	if err := collectProfile(ctx, target, repositories, effective, stack, &order, layers); err != nil {
 		return Profile{}, err
 	}
 	result := Profile{ActivePath: target, Directories: append([]string(nil), order...), MakeDefaults: make(map[string]string)}
@@ -129,7 +141,7 @@ func ReadProfileDirectory(ctx context.Context, paths SystemPaths, target string)
 	return result, nil
 }
 
-func collectProfile(ctx context.Context, path string, repositories map[string]string, seen, stack map[string]bool, order *[]string, layers map[string]ProfileLayer) error {
+func collectProfile(ctx context.Context, path string, repositories map[string]string, effective bool, stack map[string]bool, order *[]string, layers map[string]ProfileLayer) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -137,39 +149,52 @@ func collectProfile(ctx context.Context, path string, repositories map[string]st
 	if stack[path] {
 		return fmt.Errorf("%w: %s", ErrProfileCycle, path)
 	}
-	if seen[path] {
+	layer, cached := layers[path]
+	// A graph inspection visits each directory once. Effective settings
+	// reapply the cached layer and its parents at every occurrence (PMS 5.2.1).
+	if cached && !effective {
 		return nil
 	}
-	if !withinAnyProfileRoot(path, repositories) {
-		return fmt.Errorf("%w: profile %q escapes configured repositories", ErrInvalidData, path)
+	if effective && len(*order)+len(stack) >= 4096 {
+		return fmt.Errorf("%w: profile inheritance exceeds 4096 layers at %q", ErrInvalidData, path)
 	}
-	if err := validateProfileAncestors(path, repositories); err != nil {
-		return err
-	}
-	info, err := os.Lstat(path)
-	if err != nil {
-		return fmt.Errorf("inspect profile %q: %w", path, err)
-	}
-	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("%w: profile %q is not a directory", ErrInvalidData, path)
-	}
-	layer, err := readProfileLayer(ctx, path)
-	if err != nil {
-		return err
-	}
-	stack[path] = true
-	for _, parent := range layer.Parents {
-		resolved, err := resolveProfileParent(path, parent, repositories)
+	if !cached {
+		if !withinAnyProfileRoot(path, repositories) {
+			return fmt.Errorf("%w: profile %q escapes configured repositories", ErrInvalidData, path)
+		}
+		if err := validateProfileAncestors(path, repositories); err != nil {
+			return err
+		}
+		level := ""
+		var err error
+		if effective {
+			level, err = effectiveProfileEAPI(path, repositories)
+			if err != nil {
+				return err
+			}
+		}
+		layer, err = readProfileLayer(ctx, path, level, false)
 		if err != nil {
 			return err
 		}
-		if err := collectProfile(ctx, resolved, repositories, seen, stack, order, layers); err != nil {
+		if level == "9" {
+			if err := layer.readStableDefaults(ctx); err != nil {
+				return err
+			}
+		}
+		layers[path] = layer
+	}
+	stack[path] = true
+	for _, parent := range layer.Parents {
+		resolved, err := resolveProfileParent(path, parent, repositories, effective)
+		if err != nil {
+			return err
+		}
+		if err := collectProfile(ctx, resolved, repositories, effective, stack, order, layers); err != nil {
 			return err
 		}
 	}
 	delete(stack, path)
-	seen[path] = true
-	layers[path] = layer
 	*order = append(*order, path)
 	return nil
 }
@@ -177,12 +202,7 @@ func collectProfile(ctx context.Context, path string, repositories map[string]st
 // A regular leaf reached through a symlinked ancestor can still escape the
 // repository. Validate each directory below the most specific configured root.
 func validateProfileAncestors(path string, repositories map[string]string) error {
-	root := ""
-	for _, candidate := range repositories {
-		if withinRoot(path, candidate) && len(candidate) > len(root) {
-			root = candidate
-		}
-	}
+	root := containingProfileRoot(path, repositories)
 	relative, err := filepath.Rel(root, path)
 	if err != nil {
 		return err
@@ -202,11 +222,13 @@ func validateProfileAncestors(path string, repositories map[string]string) error
 	return nil
 }
 
-func readProfileLayer(ctx context.Context, path string) (ProfileLayer, error) {
+func readProfileLayer(ctx context.Context, path, level string, local bool) (ProfileLayer, error) {
 	layer := ProfileLayer{Path: path, MakeDefaults: make(map[string]string), useSources: make(map[string][]PolicySource)}
 	var err error
-	if layer.Parents, err = readPolicyLines(ctx, filepath.Join(path, "parent"), false); err != nil {
-		return ProfileLayer{}, err
+	if !local {
+		if layer.Parents, err = readPolicyLines(ctx, filepath.Join(path, "parent"), false); err != nil {
+			return ProfileLayer{}, err
+		}
 	}
 	if layer.MakeDefaults, err = readAssignments(ctx, filepath.Join(path, "make.defaults")); err != nil {
 		return ProfileLayer{}, err
@@ -214,18 +236,27 @@ func readProfileLayer(ctx context.Context, path string) (ProfileLayer, error) {
 	if layer.System, err = readSystem(ctx, filepath.Join(path, "packages")); err != nil {
 		return ProfileLayer{}, err
 	}
-	if layer.PackageProvided, err = readPolicyLines(ctx, filepath.Join(path, "package.provided"), false); err != nil {
-		return ProfileLayer{}, err
+	if local {
+		provided, err := readProfileContributions(ctx, filepath.Join(path, "package.provided"))
+		if err != nil {
+			return ProfileLayer{}, err
+		}
+		for _, entry := range provided {
+			layer.PackageProvided = append(layer.PackageProvided, entry.Value)
+		}
+	} else if level < "7" {
+		if layer.PackageProvided, err = readPolicyLines(ctx, filepath.Join(path, "package.provided"), false); err != nil {
+			return ProfileLayer{}, err
+		}
 	}
 	for file, destination := range map[string]*[]string{
 		"use.force": &layer.UseForce, "use.mask": &layer.UseMask,
 		"use.stable.force": &layer.UseStableForce, "use.stable.mask": &layer.UseStableMask,
 	} {
-		data, readErr := readOptionalRegular(filepath.Join(path, file))
-		if readErr != nil {
-			return ProfileLayer{}, readErr
+		if level != "" && level < "5" && strings.Contains(file, ".stable.") {
+			continue
 		}
-		entries, readErr := profileContributionLines(ctx, filepath.Join(path, file), string(data))
+		entries, readErr := readProfileContributions(ctx, filepath.Join(path, file))
 		if readErr != nil {
 			return ProfileLayer{}, readErr
 		}
@@ -240,6 +271,9 @@ func readProfileLayer(ctx context.Context, path string) (ProfileLayer, error) {
 		"package.use.stable.force": &layer.PackageUseStableForce,
 		"package.use.stable.mask":  &layer.PackageUseStableMask,
 	} {
+		if level != "" && level < "5" && strings.Contains(file, ".stable.") {
+			continue
+		}
 		if *destination, err = readPackageRules(ctx, filepath.Join(path, file)); err != nil {
 			return ProfileLayer{}, err
 		}
@@ -321,32 +355,22 @@ func readSystem(ctx context.Context, path string) ([]string, error) {
 }
 
 func readPackageRules(ctx context.Context, path string) ([]PackageFlagRule, error) {
-	data, err := readOptionalRegular(path)
+	lines, err := readProfileContributions(ctx, path)
 	if err != nil {
 		return nil, err
 	}
 	var rules []PackageFlagRule
-	for index, raw := range strings.Split(string(data), "\n") {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		line := strings.TrimSpace(strings.TrimSuffix(raw, "\r"))
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		fields := strings.Fields(line)
+	for _, line := range lines {
+		fields := strings.Fields(line.Value)
 		if len(fields) < 2 {
-			return nil, fmt.Errorf("%w: malformed package flag rule at %s:%d", ErrInvalidData, path, index+1)
+			return nil, fmt.Errorf("%w: malformed package flag rule at %s:%d", ErrInvalidData, line.Source.Path, line.Source.Line)
 		}
-		rules = append(rules, PackageFlagRule{
-			Atom: fields[0], Flags: append([]string(nil), fields[1:]...),
-			Source: PolicySource{Path: path, Line: index + 1},
-		})
+		rules = append(rules, PackageFlagRule{Atom: fields[0], Flags: fields[1:], Source: line.Source})
 	}
 	return rules, nil
 }
 
-func resolveProfileParent(current, parent string, repositories map[string]string) (string, error) {
+func resolveProfileParent(current, parent string, repositories map[string]string, effective bool) (string, error) {
 	parent = strings.TrimSpace(parent)
 	if parent == "" || filepath.IsAbs(parent) {
 		return "", fmt.Errorf("%w: invalid profile parent %q in %s", ErrInvalidData, parent, current)
@@ -360,7 +384,14 @@ func resolveProfileParent(current, parent string, repositories map[string]string
 		if !withinRoot(resolved, root) {
 			return "", fmt.Errorf("%w: profile parent %q escapes %s", ErrInvalidData, parent, root)
 		}
+		if effective {
+			return ResolveProfileDirectory(root, root+string(filepath.Separator)+subpath)
+		}
 		return resolved, nil
+	}
+	if effective {
+		// Do not collapse alias/.. or missing/.. before filesystem lookup.
+		return ResolveProfileDirectory(containingProfileRoot(current, repositories), current+string(filepath.Separator)+parent)
 	}
 	resolved := filepath.Clean(filepath.Join(current, parent))
 	if !withinAnyProfileRoot(resolved, repositories) {
@@ -412,12 +443,12 @@ func mergeProfileLayer(result *Profile, layer ProfileLayer) {
 	for name, value := range layer.MakeDefaults {
 		result.MakeDefaults[name] = value
 	}
-	result.System = applyProfileChanges(result.System, layer.System)
-	result.PackageProvided = applyProfileChanges(result.PackageProvided, layer.PackageProvided)
-	result.UseForce = applyProfileChanges(result.UseForce, layer.UseForce)
-	result.UseMask = applyProfileChanges(result.UseMask, layer.UseMask)
-	result.UseStableForce = applyProfileChanges(result.UseStableForce, layer.UseStableForce)
-	result.UseStableMask = applyProfileChanges(result.UseStableMask, layer.UseStableMask)
+	result.System = applyProfileChanges(result.System, slices.All(layer.System))
+	result.PackageProvided = applyProfileChanges(result.PackageProvided, slices.All(layer.PackageProvided))
+	result.UseForce = applyProfileChanges(result.UseForce, restrictionFlags(layer.UseForce))
+	result.UseMask = applyProfileChanges(result.UseMask, restrictionFlags(layer.UseMask))
+	result.UseStableForce = applyProfileChanges(result.UseStableForce, restrictionFlags(layer.UseStableForce))
+	result.UseStableMask = applyProfileChanges(result.UseStableMask, restrictionFlags(layer.UseStableMask))
 	result.PackageUse = append(result.PackageUse, cloneRules(layer.PackageUse)...)
 	result.PackageUseForce = append(result.PackageUseForce, cloneRules(layer.PackageUseForce)...)
 	result.PackageUseMask = append(result.PackageUseMask, cloneRules(layer.PackageUseMask)...)
@@ -425,7 +456,7 @@ func mergeProfileLayer(result *Profile, layer ProfileLayer) {
 	result.PackageUseStableMask = append(result.PackageUseStableMask, cloneRules(layer.PackageUseStableMask)...)
 }
 
-func applyProfileChanges(previous, changes []string) []string {
+func applyProfileChanges(previous []string, changes iter.Seq2[int, string]) []string {
 	result := append([]string(nil), previous...)
 	for _, change := range changes {
 		if name, remove := strings.CutPrefix(change, "-"); remove {
@@ -455,6 +486,8 @@ func cloneProfileLayer(layer ProfileLayer) ProfileLayer {
 		sources[name] = append([]PolicySource(nil), entries...)
 	}
 	layer.useSources = sources
+	layer.useStable = append([]FlagChange(nil), layer.useStable...)
+	layer.packageUseStable = cloneRules(layer.packageUseStable)
 	layer.Parents = append([]string(nil), layer.Parents...)
 	layer.MakeDefaults = cloneStringMap(layer.MakeDefaults)
 	layer.System = append([]string(nil), layer.System...)

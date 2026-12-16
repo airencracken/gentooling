@@ -133,6 +133,13 @@ empty assignment. Explanation query results own their collections. References us
 prior assignments, matching `ReadEffectiveConfig`. Later assignments never satisfy
 forward references. CONFIG_PROTECT and CONFIG_PROTECT_MASK stack incrementally.
 
+Inspection lists each repository profile once. Effective configuration replays
+repeated parents in order and adds the administrator's profile directory last
+when a configuration root and an active profile are supplied. Its parent file
+has no effect. Effective USE defaults include EAPI 9 `use.stable` and
+`package.use.stable` for stable packages. Repository `package.provided` is
+ignored from EAPI 7 onward. The administrator may still supply it locally.
+
 Inspection excludes make.globals, local configuration, process environment and
 package IUSE. Its explicit package evaluators require caller-supplied package
 context. Profile comparisons preserve package-rule order and duplicates, normalize
