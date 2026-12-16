@@ -377,3 +377,18 @@ use a fresh disposable amd64 root with a writable `var/tmp` under EROOT.
 
 The trace tests saved functions, package identity and the handoff from
 `pkg_prerm` to `pkg_postrm`. Record skipped optional hooks separately.
+
+## Source phase working directories
+
+Run `go run ./cmd/pmscwd > cwd.jsonl` for 13 cases per EAPI. The exporter
+runs no package code. Use a disposable amd64 profile with tests enabled
+and a fresh `app-misc/state-probe-1` per row. Install any supplied
+eclasses and stage the named archive locally when present. Do not fetch.
+
+Run only the specified phase after environment setup. Leave the default
+`S` path absent, make it a regular file, or create the directory as
+specified by `source`. Put the supplied Makefile in `WORKDIR` and also
+in `S` when it is a directory. Require a single `PMS_CWD` line with
+the expected absolute directory and successful completion. For `reject`,
+require an explicit source directory error and no marker. Record the
+command exit code separately.

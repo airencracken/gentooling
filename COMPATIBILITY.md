@@ -189,3 +189,6 @@ ebuild exports between phases. See the [portable phase fixtures](cmd/pmscheck/RE
 For installed hooks, `pmscheck.InstalledStateCases` supplies the two recipes,
 eclass, configuration change and expected results. See the
 [portable upgrade procedure](cmd/pmscheck/README.md#installed-environments).
+
+For source phase entry, use `pmscheck.WorkingDirectoryCases` and the
+[portable directory probes](cmd/pmscheck/README.md#source-phase-working-directories).
