@@ -108,6 +108,26 @@ func (config EffectiveConfig) EvaluateUse(ctx context.Context, packageContext Pa
 			return UseEvaluation{}, err
 		}
 	}
+	// An explicit group assignment replaces the inherited choices, even
+	// if it has no tokens. Preserve evidence for the superseded defaults.
+	resetGroups := func(groups map[string]PolicySource, layer string) {
+		if len(groups) == 0 {
+			return
+		}
+		for _, group := range config.UseExpand {
+			prefix := strings.ToLower(group) + "_"
+			source, ok := groups[prefix]
+			if !ok {
+				continue
+			}
+			for name, d := range decisions {
+				if d.Enabled && strings.HasPrefix(name, prefix) {
+					applyChange(FlagChange{Name: name, Layer: layer, Source: source}, layer+"-expand-reset")
+				}
+			}
+		}
+	}
+	resetGroups(config.userExpandReset, "user")
 	for _, change := range config.UserUse {
 		applyChange(change, "user-use")
 	}
@@ -116,6 +136,7 @@ func (config EffectiveConfig) EvaluateUse(ctx context.Context, packageContext Pa
 	}); err != nil {
 		return UseEvaluation{}, err
 	}
+	resetGroups(config.commandExpandReset, "command")
 	for _, change := range config.CommandUse {
 		applyChange(change, "command-use")
 	}

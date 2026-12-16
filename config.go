@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -26,20 +28,22 @@ type FlagChange struct {
 }
 
 type EffectiveConfig struct {
-	Variables         map[string]string
-	Repositories      []Repository
-	Profile           *Profile
-	ProfileUse        []FlagChange
-	UserUse           []FlagChange
-	CommandUse        []FlagChange
-	UserPackageUse    []PackageFlagRule
-	UseExpand         []string
-	UseExpandHidden   []string
-	UseExpandImplicit []string
-	AcceptKeywords    []KeywordChange
-	PackageKeywords   []PackageKeywordRule
-	PackageMasks      []PackageMaskRule
-	PackageUnmasks    []PackageMaskRule
+	Variables          map[string]string
+	Repositories       []Repository
+	Profile            *Profile
+	ProfileUse         []FlagChange
+	UserUse            []FlagChange
+	CommandUse         []FlagChange
+	userExpandReset    map[string]PolicySource
+	commandExpandReset map[string]PolicySource
+	UserPackageUse     []PackageFlagRule
+	UseExpand          []string
+	UseExpandHidden    []string
+	UseExpandImplicit  []string
+	AcceptKeywords     []KeywordChange
+	PackageKeywords    []PackageKeywordRule
+	PackageMasks       []PackageMaskRule
+	PackageUnmasks     []PackageMaskRule
 }
 
 type configValue struct {
@@ -132,6 +136,14 @@ func ReadEffectiveConfig(ctx context.Context, paths SystemPaths, options ConfigO
 	result.UseExpand = strings.Fields(result.Variables["USE_EXPAND"])
 	result.UseExpandHidden = strings.Fields(result.Variables["USE_EXPAND_HIDDEN"])
 	result.UseExpandImplicit = strings.Fields(result.Variables["USE_EXPAND_IMPLICIT"])
+	for _, a := range userAssignments {
+		if containsString(result.UseExpand, a.name) {
+			if result.userExpandReset == nil {
+				result.userExpandReset = make(map[string]PolicySource)
+			}
+			result.userExpandReset[strings.ToLower(a.name)+"_"] = a.source
+		}
+	}
 	result.ProfileUse, result.UserUse = configUseChanges(allAssignments, result.UseExpand, strings.Fields(result.Variables["USE_EXPAND_UNPREFIXED"]))
 	if paths.ConfigRoot != "" {
 		result.UserPackageUse, err = readConfigPackageRules(ctx, filepath.Join(paths.ConfigRoot, "package.use"))
@@ -331,8 +343,14 @@ func mergeConfigAssignment(destination map[string]configValue, assignment config
 		return ""
 	})
 	expanded := assignment.value
-	if previous, exists := destination[assignment.name]; exists && incrementalConfigVariable(assignment.name) {
-		assignment.value = strings.TrimSpace(previous.value + " " + assignment.value)
+	if previous, exists := destination[assignment.name]; exists {
+		if incrementalConfigVariable(assignment.name) {
+			assignment.value = strings.TrimSpace(previous.value + " " + assignment.value)
+		} else if assignment.layer == "profile" && containsString(strings.Fields(destination["USE_EXPAND"].value), assignment.name) {
+			// Profile expansion groups accumulate before make.conf can
+			// reference or replace their value.
+			assignment.value = strings.Join(applyProfileChanges(strings.Fields(previous.value), slices.All(strings.Fields(assignment.value))), " ")
+		}
 	}
 	destination[assignment.name] = assignment
 	return expanded
@@ -354,11 +372,17 @@ func configUseChanges(assignments []configValue, expand, unprefixed []string) ([
 	for _, group := range expand {
 		expandSet[group] = true
 	}
-	for _, value := range assignments {
+	last := make(map[string]int)
+	for i, value := range assignments {
+		if value.layer == "user" && expandSet[value.name] {
+			last[value.name] = i
+		}
+	}
+	for i, value := range assignments {
 		if value.name == "USE" || containsString(unprefixed, value.name) {
 			add(value.value, value)
 		}
-		if expandSet[value.name] {
+		if expandSet[value.name] && (value.layer != "user" || last[value.name] == i) {
 			var tokens []string
 			for _, item := range strings.Fields(value.value) {
 				negative := strings.HasPrefix(item, "-")
@@ -407,6 +431,10 @@ func applyConfigEnvironment(config *EffectiveConfig, environment []string) error
 			if name != group {
 				continue
 			}
+			if config.commandExpandReset == nil {
+				config.commandExpandReset = make(map[string]PolicySource)
+			}
+			config.commandExpandReset[strings.ToLower(name)+"_"] = source
 			for _, token := range strings.Fields(value) {
 				negative := strings.HasPrefix(token, "-")
 				flag := strings.ToLower(group) + "_" + strings.TrimPrefix(token, "-")
@@ -491,6 +519,8 @@ func incrementalConfigVariable(name string) bool {
 
 func cloneEffectiveConfig(input EffectiveConfig) EffectiveConfig {
 	input.Variables = cloneStringMap(input.Variables)
+	input.userExpandReset = maps.Clone(input.userExpandReset)
+	input.commandExpandReset = maps.Clone(input.commandExpandReset)
 	input.Repositories = cloneRepositories(input.Repositories)
 	input.ProfileUse = append([]FlagChange(nil), input.ProfileUse...)
 	input.UserUse = append([]FlagChange(nil), input.UserUse...)

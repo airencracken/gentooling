@@ -51,6 +51,9 @@ or package mask already applies it stays primary. Examine the `required-use`
 evidence for the expression and reason. Decisions include referenced implicit
 flags while the candidate's declared USE stays unchanged.
 `EffectiveConfig.EvaluateVisibility` alone checks only masks and keywords.
+A user or command assignment to a prefixed USE_EXPAND group replaces the
+earlier choices for that group. An empty assignment clears it. Profile
+defaults still accumulate across layers.
 
 ## Identity parsing changes
 
