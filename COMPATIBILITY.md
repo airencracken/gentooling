@@ -198,3 +198,6 @@ For weak and strong blockers, use `pmscheck.BlockCases` and the
 
 For installer availability during standalone removal, replay
 [`pmscheck.RemovalToolCases`](cmd/pmscheck/README.md#standalone-removal).
+
+For replacement interruptions and invocation counts see
+[`pmscheck.RetryCases`](cmd/pmscheck/README.md#interrupted-replacements).

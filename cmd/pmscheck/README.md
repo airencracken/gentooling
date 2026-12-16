@@ -426,3 +426,22 @@ The two install hooks require the executable. Both removal hooks query
 the host database and run the tool only when present. A missing provider
 is different from a provider with a broken executable. The fixture fails
 on the latter. EAPI 7 has no IDEPEND.
+
+## Interrupted replacements
+
+Run `go run ./cmd/pmsretry > retry.jsonl`. Use a new disposable native
+root per row. Install the previous recipe, then update to the incoming
+version with tests enabled. Allow both recipes to append to `trace_path`
+under the target root. Keep this file outside the installed payload.
+
+Pause after the shell worker for `stop_after` returns, before the manager
+moves on. Check that a competing package writer cannot acquire the same
+target, host or SDK while an unrelated writer can proceed. Kill the manager
+and compare the trace with `phases` up to and including that phase. The
+removal hooks belong to version 1. The other hooks belong to version 2.
+
+Inspect the journal, installed files and package records before retrying.
+For an entirely new build attempt, compare only newly appended lines
+against the full sequence. Never assume an interrupted transaction requires
+reinstalling the package. The PMS limits invocations within a build process.
+The manager determines how to handle an uncertain commit.
