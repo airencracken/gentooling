@@ -2,6 +2,7 @@ package gentooling
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -9,6 +10,7 @@ import (
 // (PMS 5.2.4 and 5.3). It performs variable substitution, never shell evaluation.
 type ProfileDefaults struct {
 	values  map[string]string
+	use     string // enabled list used by make.defaults references, including repetitions
 	groups  map[string]bool
 	history map[string]profileGroup
 }
@@ -23,6 +25,7 @@ type profileGroup struct {
 // with any defaults that precede the profile stack.
 func NewProfileDefaults(values map[string]string) *ProfileDefaults {
 	d := &ProfileDefaults{values: values, history: make(map[string]profileGroup)}
+	d.use = stackProfileTokens(values["USE"])
 	d.refreshGroups()
 	return d
 }
@@ -59,11 +62,14 @@ func (d *ProfileDefaults) Assign(name, expression string) string {
 	expanded := profileReference.ReplaceAllStringFunc(expression, func(ref string) string {
 		key := strings.Trim(ref, "${}")
 		if key == "USE" {
-			return profileTokens(d.values[key], false)
+			return d.use
 		}
 		return d.values[key]
 	})
 	if incrementalConfigVariable(name) {
+		if name == "USE" {
+			d.use = stackProfileTokens(d.use + " " + expanded)
+		}
 		d.values[name] = profileEffectiveValue(name, d.values[name]+" "+expanded)
 		if name == "USE_EXPAND" || name == "USE_EXPAND_UNPREFIXED" {
 			d.refreshGroups()
@@ -71,7 +77,7 @@ func (d *ProfileDefaults) Assign(name, expression string) string {
 	} else {
 		group := d.history[name]
 		group.last = expanded
-		group.stacked = profileTokens(group.stacked+" "+expanded, false)
+		group.stacked = stackProfileTokens(group.stacked + " " + expanded)
 		d.history[name] = group
 		d.values[name] = expanded
 		if d.groups[name] {
@@ -79,4 +85,26 @@ func (d *ProfileDefaults) Assign(name, expression string) string {
 		}
 	}
 	return expanded
+}
+
+// PMS 5.3.1 removes every earlier matching token. Walk backwards so a
+// removal cannot affect a later addition and a reset stops the scan.
+// Repeated positive tokens survive until explicitly removed.
+func stackProfileTokens(value string) string {
+	tokens := strings.Fields(value)
+	removed := make(map[string]bool)
+	var result []string
+	for i := len(tokens) - 1; i >= 0; i-- {
+		token := tokens[i]
+		if token == "-*" {
+			break
+		}
+		if name, negative := strings.CutPrefix(token, "-"); negative {
+			removed[name] = true
+		} else if !removed[token] {
+			result = append(result, token)
+		}
+	}
+	slices.Reverse(result)
+	return strings.Join(result, " ")
 }

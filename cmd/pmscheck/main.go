@@ -61,6 +61,8 @@ var sectionNumber = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
 func validVector(row vector) bool {
 	valid := row.Want == "true" || row.Want == "false"
 	switch row.Op {
+	case "profile-stack":
+		valid = validProfileVector(row)
 	case "compare":
 		valid = len(row.Args) == 2 && (row.Want == "-1" || row.Want == "0" || row.Want == "1")
 	case "source-atom":
@@ -115,6 +117,7 @@ func cases(data []byte) ([]trial, error) {
 	rows = append(rows, boundaries()...)
 	rows = append(rows, dependencies()...)
 	rows = append(rows, groupCases()...)
+	rows = append(rows, profileVectors()...)
 	seen := map[string]bool{}
 	for i, row := range rows {
 		key := fmt.Sprintf("%s %q", row.Op, row.Args)
@@ -153,6 +156,8 @@ func evaluate(r request) (string, error) {
 		return strconv.FormatBool(check(r.Args[0])), nil
 	}
 	switch r.Op {
+	case "profile-stack":
+		return profileAnswer(r.Args), nil
 	case "required-use", "required-use-syntax":
 		expr, err := gentooling.ParseRequiredUse(r.Args[0], flagSet(r.Args[1]))
 		if r.Op == "required-use-syntax" {

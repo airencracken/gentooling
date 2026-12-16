@@ -2,8 +2,11 @@ package gentooling
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/airencracken/gentooling/pmscheck"
 )
 
 func TestProfileSubstitutionAndGroupHistory(t *testing.T) {
@@ -79,6 +82,53 @@ LANGS="-* en"
 	for _, c := range []EffectiveConfig{cfg, report.Config} {
 		if got := strings.Join(changeNames(c.ProfileUse), " "); got != "ssl amd64 cpu_d en" {
 			t.Errorf("profile USE = %q", got)
+		}
+	}
+}
+
+func TestProfileStackCorpus(t *testing.T) {
+	for _, tc := range pmscheck.ProfileCases() {
+		t.Run(tc.Name, func(t *testing.T) {
+			d := NewProfileDefaults(map[string]string{})
+			for _, layer := range tc.Layers {
+				name, value, _ := strings.Cut(layer, "=")
+				d.Assign(name, value)
+			}
+			value := d.Assign("OBSERVED", "$"+tc.Key)
+			if got, want := pmscheck.ProfileAnswer(tc.Literal, value), pmscheck.ProfileAnswer(tc.Literal, tc.Want); got != want {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// Enumerate 5^5 histories over two flags. Compute the oracle by deleting
+// earlier tokens from a forward list, independently of the evaluator.
+func TestProfileTokenHistories(t *testing.T) {
+	choices := []string{"a", "b", "-a", "-b", "-*"}
+	for i := 0; i < 3125; i++ {
+		d := NewProfileDefaults(map[string]string{})
+		var history, want []string
+		n := i
+		for range 5 {
+			token := choices[n%len(choices)]
+			n /= len(choices)
+			history = append(history, token)
+			switch token {
+			case "-*":
+				want = nil
+			case "-a", "-b":
+				want = slices.DeleteFunc(want, func(s string) bool { return s == token[1:] })
+			default:
+				want = append(want, token)
+			}
+			d.Assign("IUSE_IMPLICIT", token)
+		}
+		got := strings.Fields(d.Assign("OBSERVED", "$IUSE_IMPLICIT"))
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Fatalf("history %q gives %q, want %q", history, got, want)
 		}
 	}
 }

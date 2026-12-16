@@ -1,4 +1,4 @@
-# Portable PMS identity and dependency checks
+# Portable PMS checks
 
 Run from the Gentooling checkout. Go 1.24 or later is enough. No Gentoo
 installation, package tree or Python runtime is required.
@@ -26,6 +26,45 @@ The suite targets [PMS 7](https://projects.gentoo.org/pms/7/pms.html),
 resolver policy, ebuild execution, installed records, merging and recovery.
 Passing it cannot certify an entire package manager.
 
+## Profile stacking
+
+The [Go corpus](../../pmscheck/profile.go) supplies 91 independent examples
+per EAPI for PMS §5.3.1. Call `pmscheck.ProfileCases()` from another Go test,
+or export the same 273 cases and replay them with a JSON Lines adapter.
+
+```sh
+go run ./cmd/pmscheck -op profile-stack -export > profiles.jsonl
+go run ./cmd/pmscheck -cases profiles.jsonl
+go run ./cmd/pmscheck -cases profiles.jsonl -- /path/to/adapter
+```
+
+For `profile-stack` the first two arguments give the comparison mode
+and variable name. Each remaining argument is one parent-first
+`NAME=value` layer. Split at the first equals sign and put the value in
+double quotes in `make.defaults`. Append `OBSERVED="$NAME"` to the final
+file, substituting the requested variable name. Read profiles as data.
+Never execute assignment strings in a shell.
+
+Return the observed string prefixed by `value=`, including for an empty
+assignment. In `literal` mode retain the exact text. In `tokens` mode
+split on whitespace, sort the tokens lexically and join with single
+spaces. Keep duplicates. For example,
+`["tokens","USE","USE=-* a b","USE=-a c"]` expects `"value=b c"`.
+
+To compare the value read *at substitution time* with the optional
+[reference adapter](profile_reference.py), use the built-in inputs.
+
+```sh
+go run ./cmd/pmscheck -op profile-stack -- python3.14 -I -B cmd/pmscheck/profile_reference.py portage
+go run ./cmd/pmscheck -op profile-stack -- python3.14 -I -B cmd/pmscheck/profile_reference.py pkgcore
+```
+
+The adapter uses temporary repositories. Differences give a nonzero exit.
+Portage 3.0.82.2 and pkgcore 0.12.47 both read the last assignment in
+85 of 91 examples per edition where Gentooling read the stacked value.
+This checks the timing of substitution in §5.2.4. Test final package
+flags separately.
+
 ## Connect another implementation
 
 The runner starts the adapter once. Read UTF-8 JSON objects from standard
@@ -45,6 +84,7 @@ The answer is always a **string**. Send diagnostics to standard error.
 | Operation | Arguments | Answer |
 |---|---|---|
 | `category`, `package`, `slot`, `use`, `repository`, `eclass`, `license`, `keyword`, `eapi` | One bare name. Check spelling, independent of EAPI support or local configuration. A slot is one component. | `true` or `false` |
+| `profile-stack` | Comparison mode, variable name and parent-first assignments as described above | `value=` followed by the observed value |
 | `cpv` | One category/package-version, without operators, slots or qualifiers | `true` or `false` |
 | `version` | One version string, optionally including a revision | `true` or `false` |
 | `compare` | Two valid versions, left then right | `-1`, `0` or `1` |
