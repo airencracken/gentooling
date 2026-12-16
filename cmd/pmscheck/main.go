@@ -65,7 +65,7 @@ func validVector(row vector) bool {
 		valid = len(row.Args) == 2 && (row.Want == "-1" || row.Want == "0" || row.Want == "1")
 	case "source-atom":
 		valid = valid && len(row.Args) == 1
-	case "required-use":
+	case "required-use", "license-files":
 		valid = valid && len(row.Args) == 3
 	case "use-match", "license-match":
 		valid = valid && len(row.Args) == 4
@@ -162,13 +162,22 @@ func evaluate(r request) (string, error) {
 			return "", err
 		}
 		return strconv.FormatBool(expr.Matches(flagSet(r.Args[2]))), nil
-	case "license-match", "license-syntax":
+	case "license-match", "license-syntax", "license-files":
 		expr, err := gentooling.ParseLicense(r.Args[0], flagSet(r.Args[1]))
 		if r.Op == "license-syntax" {
 			return strconv.FormatBool(err == nil), nil
 		}
 		if err != nil {
 			return "", err
+		}
+		if r.Op == "license-files" {
+			files := flagSet(r.Args[2])
+			for _, name := range expr.Names() {
+				if !files[name] {
+					return "false", nil
+				}
+			}
+			return "true", nil
 		}
 		return strconv.FormatBool(expr.Matches(flagSet(r.Args[2]), flagSet(r.Args[3]))), nil
 	case "source-atom":

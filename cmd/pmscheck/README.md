@@ -6,6 +6,7 @@ installation, package tree or Python runtime is required.
 ```sh
 go run ./cmd/pmscheck
 go run ./cmd/pmscheck -eapi 8 -op use-match
+go run ./cmd/pmscheck -op license-files -export > license-files.jsonl
 go run ./cmd/pmscheck -export > cases.jsonl
 go run ./cmd/pmscheck -- /path/to/your-adapter
 ```
@@ -53,7 +54,14 @@ The answer is always a **string**. Send diagnostics to standard error.
 | `use-match` | An atom, the provider's referenceable flags, enabled provider flags and enabled caller flags. Each flag list is space-separated, with `""` for none. The provider is cat/pkg-1 in slot 0. | `true` or `false` |
 | `required-use-syntax`, `license-syntax` | Expression and space-separated IUSE_EFFECTIVE names. Validate all branches, including inactive ones. | `true` or `false` |
 | `required-use` | Valid expression, IUSE_EFFECTIVE names and enabled flags | `true` or `false` |
+| `license-files` | Valid expression, IUSE_EFFECTIVE names and available license filenames. Every referenced name must exist, even in an inactive branch or an unselected alternative. | `true` or `false` |
 | `license-match` | Valid expression, IUSE_EFFECTIVE names, enabled flags and accepted license names. An empty last argument explicitly accepts none. | `true` or `false` |
+
+For `license-files`, `["|| ( MIT a? ( BSD ) )","a","MIT"]` must return
+`"false"`. The inventory lacks `BSD`. This tests [PMS section 7.3](https://projects.gentoo.org/pms/9/pms.html#x1-640007.3)
+token correspondence. Filesystem precedence, readability and completeness
+of the license text need separate repository tests. In Go, call
+`ParseLicense` and iterate `expr.Names()` to check your own inventory.
 
 Lists are space-separated. No group expansion or repository lookup is needed.
 For example, `["cat/pkg[!x?,y(+)]","x","x",""]` must return `"false"`.
@@ -157,7 +165,33 @@ involved two disabled requirements with exactly one provider flag enabled,
 for example `cat/pkg[-x,-y]` with `x` enabled. These counts apply to
 the particular library calls above. No ebuild was sourced or installed.
 
-### Conditional groups
+### Repository license inventories
+
+Run `-op license-files` to check 132 hand-specified inventory decisions.
+Gentooling, Arise, Portage 3.0.82.2 and pkgcore 0.12.47 matched all 132
+on December 16, 2026. The adapters use Portage's `use_reduce(matchall=True)`
+and pkgcore's `find_cond_nodes` with unconditional terms included.
+
+To add local examples, the [generator](license_inventory.py) needs Python
+with Portage. Once exported, the JSON Lines file works offline. Your adapter
+only sees the expression, referenced flags and a list of available names.
+
+```sh
+python3 cmd/pmscheck/license_inventory.py /var/db/repos/*/metadata/md5-cache > local.jsonl
+go run ./cmd/pmscheck -cases local.jsonl
+go run ./cmd/pmscheck -cases local.jsonl -- /path/to/your-adapter
+go run ./cmd/pmscheck -cases local.jsonl -- python3 cmd/pmscheck/reference.py pkgcore
+python3 -B -m unittest discover -s cmd/pmscheck -p 'test_license_inventory.py'
+```
+
+For each distinct EAPI and expression, the generator uses Portage's tokens
+to make one complete inventory and one copy per missing name. It treats
+all referenced flags as declared. The comparison and optional integration
+test above need pkgcore. The local run yielded 2,943 complete and 13,002
+incomplete inventories. All four agreed. These are differential checks
+with Portage as the source of names. No repository files are changed.
+
+## Conditional groups
 
 Run `-op required-use` or `-op license-match` to compare valid expressions.
 The optional Python adapter uses Portage's `check_required_use` and

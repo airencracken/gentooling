@@ -98,6 +98,10 @@ absent. An explicit all-of group still participates when its children
 are disabled. An empty selection of alternatives satisfies `??`, fails
 `||` and fails `^^`. Empty parentheses in source are invalid.
 
+`LicenseExpression.Names()` returns a caller-owned slice of distinct file
+names in first appearance order. It includes every branch regardless of
+USE settings. An empty expression has no file references.
+
 `LicenseExpression.Matches` takes final per-name decisions. Resolve
 local policy and check repository license files separately. The [portable
 tests](cmd/pmscheck/README.md) exercise the expression rules.

@@ -96,3 +96,22 @@ func TestDeepChoices(t *testing.T) {
 		t.Fatal("accepted unclosed group")
 	}
 }
+
+func TestLicenseNames(t *testing.T) {
+	expr, err := gentooling.ParseLicense("MIT || ( a? ( BSD ) !a? ( MIT ISC ) )", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := expr.Names()
+	if strings.Join(names, " ") != "MIT BSD ISC" {
+		t.Fatal(names)
+	}
+	names[0] = "changed"
+	if expr.Names()[0] != "MIT" {
+		t.Fatal("Names exposes internal data")
+	}
+	var empty gentooling.LicenseExpression
+	if len(empty.Names()) != 0 {
+		t.Fatal("empty license has file references")
+	}
+}

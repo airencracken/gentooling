@@ -13,6 +13,11 @@ def portage_match(api, op, args):
 
 		flags = set(args[1].split())
 		return bool(check_required_use(args[0], set(args[2].split()), flags.__contains__, eapi=api))
+	if op == "license-files":
+		from portage.dep import use_reduce
+
+		tokens = use_reduce(args[0], matchall=True, flat=True, eapi=api)
+		return set(tokens).difference({"||"}).issubset(args[2].split())
 	if op == "license-match":
 		from portage.package.ebuild._config.LicenseManager import LicenseManager
 
@@ -57,6 +62,10 @@ def pkgcore_match(api, op, args):
 		pkg = pkgcore_package(api, {"IUSE": args[1], "REQUIRED_USE": args[0]})
 		flags = set(args[2].split())
 		return all(rule.match(flags) for rule in pkg.required_use.evaluate_depset(flags))
+	if op == "license-files":
+		pkg = pkgcore_package(api, {"IUSE": args[1], "LICENSE": args[0]})
+		nodes = pkg.license.find_cond_nodes(pkg.license, yield_non_conditionals=True)
+		return {name for name, conditions in nodes}.issubset(args[2].split())
 	if op == "license-match":
 		from pkgcore.ebuild.domain import domain
 
@@ -99,8 +108,8 @@ def main():
 	for line in sys.stdin:
 		case = json.loads(line)
 		op = case["op"]
-		if op not in ("match", "source-atom", "slot-match", "use-match", "required-use", "license-match"):
-			raise ValueError("select match, source-atom, slot-match, use-match, required-use or license-match with -op")
+		if op not in ("match", "source-atom", "slot-match", "use-match", "required-use", "license-match", "license-files"):
+			raise ValueError("select match, source-atom, slot-match, use-match, required-use, license-match or license-files with -op")
 		try:
 			result = match(case["eapi"], op, case["args"])
 			got = "true" if result else "false"

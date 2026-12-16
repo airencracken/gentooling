@@ -33,6 +33,21 @@ func (r RequiredUse) Matches(enabled map[string]bool) bool {
 	return matchesExpression(r.code, enabled, enabled)
 }
 
+// Names returns the distinct license names in first appearance order.
+// Use it to look up every file required by PMS 7.3 and 4.5, including
+// inactive USE branches and unselected alternatives. The caller owns the slice.
+func (l LicenseExpression) Names() []string {
+	var names []string
+	seen := make(map[string]bool)
+	for _, item := range l.code {
+		if item.op == leaf && !seen[item.name] {
+			seen[item.name] = true
+			names = append(names, item.name)
+		}
+	}
+	return names
+}
+
 // Matches evaluates LICENSE with an explicit set of accepted license names.
 // The caller expands groups, resets and wildcards into final decisions first.
 func (l LicenseExpression) Matches(enabled, accepted map[string]bool) bool {

@@ -70,6 +70,27 @@ func groupCases() []vector {
 			add("8.2", kind, kind == "license-syntax", raw, "a b")
 		}
 	}
+	// A repository needs every named file, regardless of which USE
+	// conditions or license alternatives happen to match on this host.
+	for bits := range 8 {
+		files := selection(bits, "MIT", "BSD", "ISC")
+		for _, tc := range []struct {
+			expr     string
+			required int
+		}{
+			{"MIT", 1},
+			{"MIT MIT BSD", 3},
+			{"|| ( MIT BSD )", 3},
+			{"a? ( MIT !b? ( ISC ) )", 5},
+			{"|| ( a? ( MIT BSD ) !a? ( ISC ) )", 7},
+		} {
+			add("7.3", "license-files", bits&tc.required == tc.required, tc.expr, "a b", files)
+		}
+	}
+	add("7.3", "license-files", true, "", "", "")
+	add("7.3", "license-files", false, "MIT", "", "mit")
+	add("7.3", "license-files", false, "GPL-2", "", "GPL-2+")
+	add("7.3", "license-files", true, "GPL-2+ _custom", "", "_custom GPL-2+")
 	return rows
 }
 

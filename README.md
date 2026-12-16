@@ -180,7 +180,9 @@ and USE dependency behavior. The [portable test guide](cmd/pmscheck/README.md)
 shows how to export JSON Lines or attach an adapter in any language.
 
 Use `ParseRequiredUse` and `ParseLicense` to validate expressions once
-and match many USE selections. See the [examples](expressions_test.go)
+and match many USE selections. Use `LicenseExpression.Names()` to check
+every referenced file, including licenses behind disabled flags.
+See the [examples](expressions_test.go)
 and [API contract](COMPATIBILITY.md#conditional-expressions).
 
 Use `ParsePackageID` for installed identities and `ParseAtom` for constraints.
