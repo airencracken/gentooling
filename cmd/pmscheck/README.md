@@ -568,3 +568,13 @@ numbers. Run `go run ./cmd/pmstables pms-cells.tsv < observations.jsonl`.
 Missing, duplicate, extra and conflicting values fail. The checker validates
 the comparison. The producer must verify the underlying behavior and the
 reason for any exception. Use `pmscheck.TableValues.Check` for one probe.
+
+## Saved profile values
+
+Run `go run ./cmd/pmssavedprofile > profiles.jsonl`. Use each recipe as
+`app-misc/probe-1` in an empty temporary root with `build_defaults`
+appended to the profile. Compare `usr/share/probe/profile` in the image
+with `initial`. For a source install, switch to `current_defaults` before
+unmerging. For a binary install, use a separate root with those defaults
+from the start. Compare `profile-trace` below EROOT after removal with
+`trace`. The last hook also checks a value exported in the preceding hook.
