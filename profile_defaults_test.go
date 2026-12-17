@@ -132,3 +132,33 @@ func TestProfileTokenHistories(t *testing.T) {
 		}
 	}
 }
+
+func TestProfileSelfReferenceHistory(t *testing.T) {
+	values := map[string]string{}
+	d := NewProfileDefaults(values)
+	d.Assign("USE", "a a -off")
+	for i := 0; i < 64; i++ {
+		if got := d.Assign("USE", "  ${USE}\t-x"); got != "  a a\t-x" {
+			t.Fatalf("step %d, expanded %q", i, got)
+		}
+		if got := d.Assign("OBSERVED", "$USE"); got != "a a" {
+			t.Fatalf("step %d, inherited %q", i, got)
+		}
+		if got := values["USE"]; got != "a -off -x" {
+			t.Fatalf("step %d, decisions %q", i, got)
+		}
+	}
+	d.Assign("USE", "$USE $USE")
+	if got := d.Assign("OBSERVED", "$USE"); got != "a a a a" {
+		t.Fatalf("two explicit references: %q", got)
+	}
+	d.Assign("USE", "-* b ${USE}")
+	if got := d.Assign("OBSERVED", "$USE"); got != "b a a a a" {
+		t.Fatalf("reset then substitute: %q", got)
+	}
+	d.Assign("USE_EXTRA", "xx")
+	d.Assign("USE", "$USE_EXTRA")
+	if got := d.Assign("OBSERVED", "$USE"); got != "b a a a a xx" {
+		t.Fatalf("longer name: %q", got)
+	}
+}

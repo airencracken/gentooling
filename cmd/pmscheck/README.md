@@ -78,9 +78,9 @@ and absolute links. The zero value follows host links normally.
 
 ## Profile stacking
 
-The [Go corpus](../../pmscheck/profile.go) supplies 91 independent examples
+The [Go corpus](../../pmscheck/profile.go) supplies 114 independent examples
 per EAPI for PMS §5.3.1. Call `pmscheck.ProfileCases()` from another Go test,
-or export the same 273 cases and replay them with a JSON Lines adapter.
+or export the same 342 cases and replay them with a JSON Lines adapter.
 
 ```sh
 go run ./cmd/pmscheck -op profile-stack -export > profiles.jsonl
@@ -110,10 +110,14 @@ go run ./cmd/pmscheck -op profile-stack -- python3.14 -I -B cmd/pmscheck/profile
 ```
 
 The adapter uses temporary repositories. Differences give a nonzero exit.
-Portage 3.0.82.2 and pkgcore 0.12.47 both read the last assignment in
-85 of 91 examples per edition where Gentooling read the stacked value.
-This checks the timing of substitution in §5.2.4. Test final package
-flags separately.
+The corpus tests the value visible to a later assignment. Gentooling
+uses the current incremental list for substitutions. A standalone
+`$USE` or `${USE}` in an assignment to USE already supplies the inherited
+list. Gentooling preserves literal repeats, explicit repeated references
+and embedded substitutions such as `${IUSE_IMPLICIT}b`. PMS §5.2.4 and
+§5.3.1 describe expansion and stacking separately. This interaction is
+an interpretation. A disagreement here alone does not establish a PMS
+violation or a different set of enabled package flags.
 
 ## Connect another implementation
 

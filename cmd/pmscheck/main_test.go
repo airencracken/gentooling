@@ -38,7 +38,7 @@ func TestPortableSuite(t *testing.T) {
 		}
 		counts[test.EAPI]++
 	}
-	if counts["7"] != 5533 || counts["8"] != 5533 || counts["9"] != 5930 {
+	if counts["7"] != 5556 || counts["8"] != 5556 || counts["9"] != 5953 {
 		t.Fatal(counts)
 	}
 }
@@ -123,7 +123,7 @@ func TestEditionScope(t *testing.T) {
 		{"license-files", "8", 44, "7.3"},
 		{"license-syntax", "7", 30, "8.2"},
 		{"required-use-syntax", "8", 30, "8.2"},
-		{"", "9", 5930, ""},
+		{"", "9", 5953, ""},
 	} {
 		var out bytes.Buffer
 		if err := run("", tc.op, tc.eapi, true, nil, &out); err != nil {
@@ -196,7 +196,7 @@ func TestProfileStackReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	trials, err := readTrials(&output)
-	if err != nil || len(trials) != 273 {
+	if err != nil || len(trials) != 342 {
 		t.Fatalf("read %d cases: %v", len(trials), err)
 	}
 	counts := map[string]int{}
@@ -211,7 +211,7 @@ func TestProfileStackReplay(t *testing.T) {
 		}
 	}
 	for _, api := range []string{"7", "8", "9"} {
-		if counts[api] != 91 {
+		if counts[api] != 114 {
 			t.Errorf("EAPI %s got %d cases", api, counts[api])
 		}
 	}

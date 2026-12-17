@@ -50,6 +50,8 @@ func ProfileCases() []ProfileCase {
 			cases = append(cases, ProfileCase{key + "/" + name, key, layers, false, want})
 		}
 		add("append", a+" "+b+" "+c, c)
+		add("self", a+" "+b+" "+c, "${"+key+"} "+c)
+		add("self-remove", b+" "+c, "$"+key+" -"+a+" "+c)
 		add("empty", a+" "+b, "")
 		add("remove", b+" "+c, "-"+a+"  "+c)
 		add("readd", a+" "+b, "-"+a, a)
@@ -60,6 +62,11 @@ func ProfileCases() []ProfileCase {
 		add("early-minus", a+" "+b+" "+c, "-"+c+" "+c)
 	}
 	return append(cases,
+		ProfileCase{"self/append", "USE", []string{"USE=one", "USE=${USE} xattr"}, false, "one xattr"},
+		ProfileCase{"self/repeat", "USE", []string{"USE=a a", "USE=$USE a", "USE=${USE} b"}, false, "a a a b"},
+		ProfileCase{"self/reset", "USE", []string{"USE=a b", "USE=$USE -* c", "USE=$USE d"}, false, "c d"},
+		ProfileCase{"self/embedded", "IUSE_IMPLICIT", []string{"IUSE_IMPLICIT=a", "IUSE_IMPLICIT=${IUSE_IMPLICIT}b"}, false, "a ab"},
+		ProfileCase{"groups/self", "CPU", []string{"USE_EXPAND=CPU", "CPU=a b", "CPU=$CPU c"}, false, "a b c"},
 		ProfileCase{"ordinary/replace", "CUSTOM", []string{"CUSTOM=first second", "CUSTOM=third"}, true, "third"},
 		ProfileCase{"ordinary/empty", "CUSTOM", []string{"CUSTOM=parent", "CUSTOM="}, true, ""},
 		ProfileCase{"ordinary/literal", "CUSTOM", []string{"CUSTOM=first", "CUSTOM=-*  -first\tlast"}, true, "-*  -first\tlast"},

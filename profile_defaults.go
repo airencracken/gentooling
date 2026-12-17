@@ -55,6 +55,20 @@ func (d *ProfileDefaults) Incremental(name string) bool {
 
 var profileReference = regexp.MustCompile(`\$(?:[a-zA-Z][a-zA-Z0-9_]*|\{[a-zA-Z][a-zA-Z0-9_]*\})`)
 
+// A standalone self-reference already carries the inherited list into
+// the assignment. Keep explicit repeats and embedded substitutions intact.
+// Detect the reference in the expression, never by comparing token values.
+func profileListInput(name, previous, expression, expanded string) string {
+	if strings.Contains(expression, "$") {
+		for _, field := range strings.Fields(expression) {
+			if field == "$"+name || field == "${"+name+"}" {
+				return expanded
+			}
+		}
+	}
+	return previous + " " + expanded
+}
+
 // Assign returns the expanded right-hand side for provenance. The effective
 // USE value retains explicit disables for IUSE defaults. A reference to USE
 // sees only the enabled flags.
@@ -68,16 +82,26 @@ func (d *ProfileDefaults) Assign(name, expression string) string {
 	})
 	if incrementalConfigVariable(name) {
 		if name == "USE" {
-			d.use = stackProfileTokens(d.use + " " + expanded)
+			d.use = stackProfileTokens(profileListInput(name, d.use, expression, expanded))
 		}
-		d.values[name] = profileEffectiveValue(name, d.values[name]+" "+expanded)
+		// The decision map also carries explicit disables absent from $USE.
+		switch name {
+		case "USE", "ACCEPT_LICENSE", "ACCEPT_KEYWORDS", "FEATURES":
+			d.values[name] = profileEffectiveValue(name, d.values[name]+" "+expanded)
+		default:
+			d.values[name] = stackProfileTokens(profileListInput(name, d.values[name], expression, expanded))
+		}
 		if name == "USE_EXPAND" || name == "USE_EXPAND_UNPREFIXED" {
 			d.refreshGroups()
 		}
 	} else {
 		group := d.history[name]
 		group.last = expanded
-		group.stacked = stackProfileTokens(group.stacked + " " + expanded)
+		if d.groups[name] {
+			group.stacked = stackProfileTokens(profileListInput(name, group.stacked, expression, expanded))
+		} else {
+			group.stacked = stackProfileTokens(group.stacked + " " + expanded)
+		}
 		d.history[name] = group
 		d.values[name] = expanded
 		if d.groups[name] {
