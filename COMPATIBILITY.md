@@ -210,3 +210,6 @@ For the phase-by-phase export contract, use
 
 For category changes, package renames and ordered moves after binary
 installation, replay [`pmscheck.TransitionCases`](cmd/pmscheck/README.md#package-moves-across-roots).
+
+For alternating source installs, upgrades, downgrades, moves and removals
+on a shared VDB see [`pmscheck.HandoffCases`](cmd/pmscheck/README.md#alternating-managers).

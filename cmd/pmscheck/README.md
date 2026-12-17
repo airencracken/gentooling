@@ -513,3 +513,24 @@ identity. Run each case twice in fresh disposable roots.
 
 For shell replay with `cmd/pmsstate`, the install and info hooks also
 print `STATE_ID` with the current category/PF, PN, P, PV, PR and PVR.
+
+## Alternating managers
+
+Export `go run ./cmd/pmshandoff > handoff.jsonl`. Each row pairs two
+managers for one EAPI. Use a fresh disposable Gentoo guest per row with
+an empty world and VDB, amd64, USE `selected` and CONFIG_PROTECT `/etc`.
+
+1. Install the supplied recipe as `app-misc/handoff-1` with `first`.
+   Edit `/etc/handoff.conf`. Upgrade to 2 using `second` and downgrade
+   to 1 using `first`. Use the same recipe for both versions. After each
+   transaction run the other manager's configuration hook.
+2. Move both recipes to `app-test/moved-handoff`, rename their files
+   and apply the supplied repository update with `second`. Verify the
+   moved world entry and VDB record. Run configuration with both tools.
+3. Unmerge with `second`. The world entry, payload and installed record
+   should disappear. The local edit should survive.
+
+Check `/var/tmp/handoff.trace` after each step. Its columns are the hook,
+current CPV, original build CPV and bracketed replacement value or `config`.
+An absent replacement variable prints `[unset]`. Compare observations
+separately from the PMS verdict. Only run trusted recipes in isolated guests.
