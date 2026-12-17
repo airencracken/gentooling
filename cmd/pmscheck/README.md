@@ -534,3 +534,8 @@ Check `/var/tmp/handoff.trace` after each step. Its columns are the hook,
 current CPV, original build CPV and bracketed replacement value or `config`.
 An absent replacement variable prints `[unset]`. Compare observations
 separately from the PMS verdict. Only run trusted recipes in isolated guests.
+
+For pkgcore, use `go run ./cmd/pmshandoff -pkgcore`. Invoke `pmerge` for
+its installs and removals, `pquery -I --cpv` for queries and `pconfig package`
+for configuration. Arise applies the move in both directions. Record the
+configuration exit status separately from the observed hook trace.

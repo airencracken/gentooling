@@ -2,7 +2,7 @@ package pmscheck
 
 // HandoffCase is an interoperability exercise, separate from PMS conformance.
 // The first manager installs 1, the second upgrades to 2, the first
-// downgrades to 1 and the second applies the move and removes 1.
+// downgrades to 1 and the second removes 1. Arise applies moves for pkgcore.
 type HandoffCase struct {
 	EAPI   string `json:"eapi"`
 	First  string `json:"first"`
@@ -12,9 +12,18 @@ type HandoffCase struct {
 }
 
 func HandoffCases() []HandoffCase {
+	return handoffCases("emerge")
+}
+
+// PkgcoreHandoffCases uses the same payload and hooks with pmerge as the peer.
+func PkgcoreHandoffCases() []HandoffCase {
+	return handoffCases("pmerge")
+}
+
+func handoffCases(peer string) []HandoffCase {
 	var cases []HandoffCase
 	for _, api := range []string{"7", "8", "9"} {
-		for _, pair := range [][2]string{{"arise", "emerge"}, {"emerge", "arise"}} {
+		for _, pair := range [][2]string{{"arise", peer}, {peer, "arise"}} {
 			cases = append(cases, HandoffCase{EAPI: api, First: pair[0], Second: pair[1],
 				Recipe: "EAPI=" + api + "\n" + handoffRecipe,
 				Update: "move app-misc/handoff app-test/moved-handoff\n"})

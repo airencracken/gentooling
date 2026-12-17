@@ -37,3 +37,21 @@ func TestHandoffCases(t *testing.T) {
 		t.Fatal("unexpected matrix size")
 	}
 }
+
+func TestPkgcoreHandoffCases(t *testing.T) {
+	got := PkgcoreHandoffCases()
+	want := HandoffCases()
+	if len(got) != len(want) {
+		t.Fatal("incomplete pkgcore matrix")
+	}
+	for i, row := range want {
+		if row.First == "emerge" {
+			row.First = "pmerge"
+		} else {
+			row.Second = "pmerge"
+		}
+		if got[i] != row {
+			t.Fatalf("unexpected fixture %d", i)
+		}
+	}
+}

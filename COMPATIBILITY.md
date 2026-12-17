@@ -213,3 +213,7 @@ installation, replay [`pmscheck.TransitionCases`](cmd/pmscheck/README.md#package
 
 For alternating source installs, upgrades, downgrades, moves and removals
 on a shared VDB see [`pmscheck.HandoffCases`](cmd/pmscheck/README.md#alternating-managers).
+
+Use `ReadPkgcoreIdentity` for a trusted pkgcore VDB record with implicit
+category and PF. It checks the numeric release marker, directory name,
+stored recipe and any explicit identity pair without writing to the VDB.
