@@ -331,8 +331,12 @@ differences. They do not measure how often these shapes occur in a tree.
 
 ## Profile selection and stable USE rules
 
-`go run ./cmd/pmscheck -op profile-policy -export` emits 18 disposable
-two-repository cases per edition. The first 16,942 IDs remain unchanged.
+`go run ./cmd/pmscheck -op profile-policy -export` emits 25 disposable
+two-repository cases each for 7 and 8, and 26 for 9. The 22 new cases
+follow all 17,065 existing IDs. They exercise exact line removal in
+`package.use` and its mask, force and stable variants. A removal drops
+all earlier copies in that file. A later copy or a different flag list
+on the same atom survives.
 The first three arguments are the case name, KEYWORDS and IUSE for
 `cat/pkg-1:0::gentoo`. Remaining arguments use the same file and link
 records as `tree`. Configure repositories `base` and `gentoo` at their
@@ -345,7 +349,7 @@ Report `reject` for an unsupported profile EAPI. For an accepted version,
 report the ordered system set, whether a stable keyword is required and
 the sorted enabled flags within the supplied IUSE. For example,
 `system=cat/base,cat/leaf stable=true use=base,drop,forced,restored,stable`.
-Compare all 54 results with `go run ./cmd/pmscheck -op profile-policy -- /path/to/adapter`.
+Compare all 76 results with `go run ./cmd/pmscheck -op profile-policy -- /path/to/adapter`.
 
 ## Phase environments
 

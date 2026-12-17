@@ -181,9 +181,14 @@ func cases(data []byte) ([]trial, error) {
 			tests = append(tests, trial{request{len(tests) + 1, api, "required-use", args}, tc.Section, strconv.FormatBool(tc.Want)})
 		}
 	}
-	for _, api := range []string{"7", "8", "9"} {
-		for _, tc := range pmscheck.PolicyCases(api) {
-			tests = append(tests, trial{request{len(tests) + 1, api, "profile-policy", tc.Args}, tc.Section, tc.Want})
+	// Keep the original three blocks of 18 policy IDs stable.
+	for _, extra := range []bool{false, true} {
+		for _, api := range []string{"7", "8", "9"} {
+			for i, tc := range pmscheck.PolicyCases(api) {
+				if (i >= 18) == extra {
+					tests = append(tests, trial{request{len(tests) + 1, api, "profile-policy", tc.Args}, tc.Section, tc.Want})
+				}
+			}
 		}
 	}
 	return tests, nil

@@ -22,7 +22,7 @@ func PolicyCases(api string) []TreeCase {
 	if api == "9" {
 		section = "5.2.12"
 	}
-	var cases []TreeCase
+	var cases, removals []TreeCase
 	for _, row := range []struct{ name, top, parent, keywords, accept, mode, ref string }{
 		{"owner-seven", "7", "", "amd64", "", "legacy", "5.2.2"},
 		{"owner-eight", "8", "", "amd64", "", "legacy", "5.2.2"},
@@ -75,6 +75,9 @@ func PolicyCases(api string) []TreeCase {
 			packages += "\n*cat/gone"
 		}
 		file(child, "packages", packages)
+		if row.name == "system" {
+			removals = removalCases(api, args, base, child)
+		}
 		file(base, "use.stable.force", "parent")
 		file(base, "package.use.stable", "cat/pkg global")
 		file(base, "package.use.mask", "cat/pkg restored")
@@ -118,6 +121,32 @@ func PolicyCases(api string) []TreeCase {
 			want = fmt.Sprintf("system=%s stable=%t use=%s", system, stable, strings.Join(flags, ","))
 		}
 		cases = append(cases, TreeCase{row.name, row.ref, args, want})
+	}
+	return append(cases, removals...)
+}
+
+// Use a parent and child of the requested EAPI. The system fixture supplies
+// the paths and packages only. An entire line removal differs from -flag.
+func removalCases(api string, seed []string, base, child string) []TreeCase {
+	var cases []TreeCase
+	add := func(name, file, parent, leaf, want string) {
+		args := slices.Clone(seed)
+		args[0] = name
+		args = append(args, "file:"+base+file+":"+parent+"\n", "file:"+child+file+":"+leaf+"\n")
+		cases = append(cases, TreeCase{name, "5.2.5", args,
+			"system=cat/base,cat/leaf,cat/gone stable=true use=" + want})
+	}
+	const initial = "base,drop,order,ordinary,restored,stable"
+	const enabled = "base,drop,global,order,ordinary,restored,stable"
+	add("remove-line", "package.use", "cat/pkg global\ncat/pkg global", "-cat/pkg global", initial)
+	add("remove-readd", "package.use", "cat/pkg global", "-cat/pkg global\ncat/pkg global", enabled)
+	add("remove-distinct", "package.use", "cat/pkg global\ncat/pkg -ordinary", "-cat/pkg -ordinary", enabled)
+	add("remove-mask", "package.use.mask", "cat/pkg base", "-cat/pkg base", initial)
+	add("remove-force", "package.use.force", "cat/pkg global", "-cat/pkg global", initial)
+	add("remove-stable-mask", "package.use.stable.mask", "cat/pkg base", "-cat/pkg base", initial)
+	add("remove-stable-force", "package.use.stable.force", "cat/pkg global", "-cat/pkg global", initial)
+	if api == "9" {
+		add("remove-stable", "package.use.stable", "cat/pkg global", "-cat/pkg global", initial)
 	}
 	return cases
 }

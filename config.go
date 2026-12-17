@@ -202,7 +202,7 @@ func appendLocalProfile(ctx context.Context, profile *Profile, path string) erro
 	profile.Layers = append(profile.Layers, layer)
 	profile.Directories = append(profile.Directories, path)
 	mergeProfileLayer(profile, layer)
-	return nil
+	return profile.compilePackageRules()
 }
 
 func readConfigAssignments(ctx context.Context, path string, required bool) ([]configValue, error) {

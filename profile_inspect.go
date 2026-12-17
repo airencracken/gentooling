@@ -203,10 +203,10 @@ func (report *ProfileInspection) loadPolicies(ctx context.Context, profile Profi
 				return err
 			}
 			entry.Contributions = append(entry.Contributions, changes...)
-			if entry.Kind == "ordered_rules" {
-				for _, change := range changes {
-					entry.Values = append(entry.Values, change.Value)
-				}
+		}
+		if entry.Kind == "ordered_rules" {
+			for _, change := range StackProfileLines([][]ProfileContribution{entry.Contributions}, contributionText)[0] {
+				entry.Values = append(entry.Values, change.Value)
 			}
 		}
 		report.Policies = append(report.Policies, entry)

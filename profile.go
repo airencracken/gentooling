@@ -41,6 +41,7 @@ type ProfileLayer struct {
 	PackageUseMask        []PackageFlagRule
 	PackageUseStableForce []PackageFlagRule
 	PackageUseStableMask  []PackageFlagRule
+	packageLines          map[string][]ProfileContribution
 	useSources            map[string][]PolicySource
 	useStable             []FlagChange
 	packageUseStable      []PackageFlagRule
@@ -137,6 +138,9 @@ func readProfileDirectory(ctx context.Context, paths SystemPaths, target string,
 		layer := layers[directory]
 		result.Layers = append(result.Layers, cloneProfileLayer(layer))
 		mergeProfileLayer(&result, layer)
+	}
+	if err := result.compilePackageRules(); err != nil {
+		return Profile{}, err
 	}
 	return result, nil
 }
@@ -267,16 +271,12 @@ func readProfileLayer(ctx context.Context, path, level string, local bool) (Prof
 			layer.useSources[file] = append(layer.useSources[file], entry.Source)
 		}
 	}
-	for file, destination := range map[string]*[]PackageFlagRule{
-		"package.use": &layer.PackageUse, "package.use.force": &layer.PackageUseForce,
-		"package.use.mask":         &layer.PackageUseMask,
-		"package.use.stable.force": &layer.PackageUseStableForce,
-		"package.use.stable.mask":  &layer.PackageUseStableMask,
-	} {
+	layer.packageLines = make(map[string][]ProfileContribution)
+	for _, file := range []string{"package.use", "package.use.force", "package.use.mask", "package.use.stable.force", "package.use.stable.mask"} {
 		if level != "" && !features.StableMasks && strings.Contains(file, ".stable.") {
 			continue
 		}
-		if *destination, err = readPackageRules(ctx, filepath.Join(path, file)); err != nil {
+		if layer.packageLines[file], err = readProfileContributions(ctx, filepath.Join(path, file)); err != nil {
 			return ProfileLayer{}, err
 		}
 	}
@@ -361,6 +361,10 @@ func readPackageRules(ctx context.Context, path string) ([]PackageFlagRule, erro
 	if err != nil {
 		return nil, err
 	}
+	return parsePackageRules(lines)
+}
+
+func parsePackageRules(lines []ProfileContribution) ([]PackageFlagRule, error) {
 	var rules []PackageFlagRule
 	for _, line := range lines {
 		fields := strings.Fields(line.Value)
@@ -451,11 +455,6 @@ func mergeProfileLayer(result *Profile, layer ProfileLayer) {
 	result.UseMask = applyProfileChanges(result.UseMask, restrictionFlags(layer.UseMask))
 	result.UseStableForce = applyProfileChanges(result.UseStableForce, restrictionFlags(layer.UseStableForce))
 	result.UseStableMask = applyProfileChanges(result.UseStableMask, restrictionFlags(layer.UseStableMask))
-	result.PackageUse = append(result.PackageUse, cloneRules(layer.PackageUse)...)
-	result.PackageUseForce = append(result.PackageUseForce, cloneRules(layer.PackageUseForce)...)
-	result.PackageUseMask = append(result.PackageUseMask, cloneRules(layer.PackageUseMask)...)
-	result.PackageUseStableForce = append(result.PackageUseStableForce, cloneRules(layer.PackageUseStableForce)...)
-	result.PackageUseStableMask = append(result.PackageUseStableMask, cloneRules(layer.PackageUseStableMask)...)
 }
 
 func applyProfileChanges(previous []string, changes iter.Seq2[int, string]) []string {

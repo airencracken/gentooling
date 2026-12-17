@@ -75,7 +75,7 @@ func (layer *ProfileLayer) readStableDefaults(ctx context.Context) error {
 		}
 		layer.useStable = append(layer.useStable, flagChange(line.Value, line.Source, "profile"))
 	}
-	layer.packageUseStable, err = readPackageRules(ctx, filepath.Join(layer.Path, "package.use.stable"))
+	layer.packageLines["package.use.stable"], err = readProfileContributions(ctx, filepath.Join(layer.Path, "package.use.stable"))
 	return err
 }
 
