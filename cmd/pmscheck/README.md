@@ -539,3 +539,21 @@ For pkgcore, use `go run ./cmd/pmshandoff -pkgcore`. Invoke `pmerge` for
 its installs and removals, `pquery -I --cpv` for queries and `pconfig package`
 for configuration. Arise applies the move in both directions. Record the
 configuration exit status separately from the observed hook trace.
+
+## Selected table values
+
+Download `pms-cells.tsv` from the Arise compatibility page. Keep the
+edition, table number, row and column as the key. Record one JSON object
+per value from your own probes. For example, a banned command that
+aborts a build even when its exit status is ignored yields
+
+```json
+{"eapi":"8","table":"12.3","row":"EAPI","column":"hasq","value":"Yes","kind":"observed"}
+```
+
+Use `permission` for a relaxed requirement and `inactive` for a variable
+removed in this dialect. Record the table spelling including footnote
+numbers. Run `go run ./cmd/pmstables pms-cells.tsv < observations.jsonl`.
+Missing, duplicate, extra and conflicting values fail. The checker validates
+the comparison. The producer must verify the underlying behavior and the
+reason for any exception. Use `pmscheck.TableValues.Check` for one probe.

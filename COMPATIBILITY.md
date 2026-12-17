@@ -217,3 +217,6 @@ on a shared VDB see [`pmscheck.HandoffCases`](cmd/pmscheck/README.md#alternating
 Use `ReadPkgcoreIdentity` for a trusted pkgcore VDB record with implicit
 category and PF. It checks the numeric release marker, directory name,
 stored recipe and any explicit identity pair without writing to the VDB.
+
+For edition-specific table observations use
+[`pmscheck.TableValues`](cmd/pmscheck/README.md#selected-table-values).
