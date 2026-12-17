@@ -473,3 +473,23 @@ paths, then the origin. Implementations may choose other mirror policies,
 orders and retry counts. Compare allowed destinations, exact URI paths,
 renames and final bytes independently of those choices. For explicit
 mirrors, preserve the source path even when saving under a new name.
+
+## Phase variable scopes
+
+Run `go run ./cmd/pmsvars > variables.jsonl` for 16 observations per
+EAPI. Use a source package, source it for `pkg_setup` to sample `global`,
+then sample each named function on entry. Exercise `pkg_nofetch` and
+the standalone package hooks separately. No binary package is assumed.
+
+- `exported` names must be defined and identical in the shell and a child.
+- `shell_only` names must be defined in the shell and absent from the child.
+- `optional` lists replacement variables that may be absent. When present,
+  check the transaction value and the EAPI export rule (shell only in 9).
+- `inaccessible` names must be absent from both observations.
+
+Distinguish empty strings from unset names. Supply expected paths, package
+identity, distfiles and transaction values from the harness. Inspect path
+strings without touching phase-restricted directories. Ignore unlisted
+names, including removed `AA`, `KV`, `PORTDIR` and `ECLASSDIR`.
+PMS §11.1 specifies where values have meaning. It permits additional
+variables outside those scopes.

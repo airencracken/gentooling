@@ -204,3 +204,6 @@ For replacement interruptions and invocation counts see
 
 For source downloads, restrictions and mirror selection see
 [`pmscheck.FetchCases`](cmd/pmscheck/README.md#source-downloads).
+
+For the phase-by-phase export contract, use
+[`pmscheck.PhaseVariableCases`](cmd/pmscheck/README.md#phase-variable-scopes).
