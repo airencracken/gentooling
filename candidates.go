@@ -327,16 +327,10 @@ func readRepositoryCandidate(task candidateTask, options CandidateOptions) (Repo
 		return RepositoryCandidate{}, &issue
 	}
 	id.Slot, id.Subslot = slot, subslot
-	inherited := strings.Fields(values["INHERITED"])
-	if len(inherited) == 0 {
-		fields := strings.Fields(values["_eclasses_"])
-		if len(fields)%2 != 0 {
-			issue := Issue{Code: IssueInvalidMetadata, Path: task.path, Package: &id, Message: "candidate metadata has malformed _eclasses_", Cause: ErrInvalidData}
-			return RepositoryCandidate{}, &issue
-		}
-		for index := 0; index+1 < len(fields); index += 2 {
-			inherited = append(inherited, fields[index])
-		}
+	inherited, err := CachedEclasses(values["_eclasses_"], values["INHERITED"])
+	if err != nil {
+		issue := newIssue(IssueInvalidMetadata, task.path, &id, "candidate metadata has malformed _eclasses_", err)
+		return RepositoryCandidate{}, &issue
 	}
 	candidate := RepositoryCandidate{
 		ID: id, EAPI: values["EAPI"], Keywords: strings.Fields(values["KEYWORDS"]),
@@ -351,6 +345,23 @@ func readRepositoryCandidate(task candidateTask, options CandidateOptions) (Repo
 		candidate.DeclaredUse = append(candidate.DeclaredUse, parseUseDeclaration(declaration))
 	}
 	return candidate, nil
+}
+
+// CachedEclasses extracts the transitive closure from name/digest pairs.
+// A legacy INHERITED list is a fallback only when pairs are absent or empty.
+// This checks the pair count. Callers must verify digests before trusting a cache.
+func CachedEclasses(pairs, legacy string) ([]string, error) {
+	fields := strings.Fields(pairs)
+	if len(fields) == 0 {
+		return strings.Fields(legacy), nil
+	}
+	if len(fields)%2 != 0 {
+		return nil, ErrInvalidData
+	}
+	for i := 0; i < len(fields); i += 2 {
+		fields[i/2] = fields[i]
+	}
+	return fields[:len(fields)/2], nil
 }
 
 func parseUseDeclaration(value string) UseDeclaration {

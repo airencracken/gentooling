@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -174,5 +175,32 @@ func BenchmarkReadRepositoryCandidates(b *testing.B) {
 		if _, err := ReadRepositoryCandidates(context.Background(), repositories, CandidateOptions{Integrity: RequireComplete}); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+func TestCandidateEclassClosure(t *testing.T) {
+	const pairs = "_eclasses_=outer\tabc\tinner\tdef\n"
+	for _, tc := range []struct{ name, entry, want string }{
+		{"legacy-first", "INHERITED=outer\n" + pairs, "outer inner"},
+		{"pairs-first", pairs + "INHERITED=outer\n", "outer inner"},
+		{"legacy-only", "INHERITED=outer\n", "outer"},
+		{"empty-pairs", "_eclasses_=\nINHERITED=outer\n", "outer"},
+		{"truncated", "INHERITED=outer\n_eclasses_=outer\tabc\tinner\n", "invalid"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeCandidate(t, root, "app-misc", "example-1", "EAPI=8\nSLOT=0\n"+tc.entry)
+			got, err := ReadRepositoryCandidates(t.Context(), []Repository{{Name: "test", Location: root}}, CandidateOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.want == "invalid" {
+				if len(got.Candidates) != 0 || len(got.Issues) != 1 || got.Issues[0].Code != IssueInvalidMetadata {
+					t.Fatalf("accepted truncated closure: %+v", got)
+				}
+			} else if len(got.Issues) != 0 || len(got.Candidates) != 1 || strings.Join(got.Candidates[0].Inherited, " ") != tc.want {
+				t.Fatalf("want %q, got %+v", tc.want, got)
+			}
+		})
 	}
 }
