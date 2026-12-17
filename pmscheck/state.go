@@ -50,10 +50,12 @@ savedstate_record() {
 pkg_postinst() {
 	[[ $state_cookie == built-1 ]] || die "lost build state"
 	state_cookie=installed-1
+	echo "STATE_ID $CATEGORY/$PF $PN $P $PV $PR $PVR"
 }
 pkg_info() {
 	savedstate_verify installed
 	echo "STATE_INFO $state_cookie"
+	echo "STATE_ID $CATEGORY/$PF $PN $P $PV $PR $PVR"
 	state_cookie=info
 }
 pkg_config() {

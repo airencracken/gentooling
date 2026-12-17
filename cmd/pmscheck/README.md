@@ -493,3 +493,23 @@ strings without touching phase-restricted directories. Ignore unlisted
 names, including removed `AA`, `KV`, `PORTDIR` and `ECLASSDIR`.
 PMS §11.1 specifies where values have meaning. It permits additional
 variables outside those scopes.
+
+## Package moves across roots
+
+Run `go run ./cmd/pmstransitions > transitions.jsonl`. Each line contains
+one source recipe, a repository update file and the expected post-move
+identity. Run each case twice in fresh disposable roots.
+
+1. Use amd64 as an implicit architecture, enable `selected` and disable
+   `other`. Install from source for the first trial. For the second, build
+   a binary without installing it, then install that binary into a different
+   root with the same Prefix. Do not transfer the builder's repository.
+2. Remove the original source recipe. Reverse the profile flags, apply
+   the supplied updates in order and verify `result_cpv`. Repeating the
+   update should leave no pending moves.
+3. Run `pkg_info`, `pkg_config` and a normal unmerge. Each installed
+   hook must emit `trace_prefix` followed by a space and the function
+   name. The last identity in the prefix is the exported build-time value.
+
+For shell replay with `cmd/pmsstate`, the install and info hooks also
+print `STATE_ID` with the current category/PF, PN, P, PV, PR and PVR.

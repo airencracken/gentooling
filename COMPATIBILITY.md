@@ -207,3 +207,6 @@ For source downloads, restrictions and mirror selection see
 
 For the phase-by-phase export contract, use
 [`pmscheck.PhaseVariableCases`](cmd/pmscheck/README.md#phase-variable-scopes).
+
+For category changes, package renames and ordered moves after binary
+installation, replay [`pmscheck.TransitionCases`](cmd/pmscheck/README.md#package-moves-across-roots).
