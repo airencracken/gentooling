@@ -48,10 +48,17 @@ For Go readers, `gentooling.ReadEbuildEAPI` accepts an `io.Reader` and
 defaults to 0. `gentooling.EbuildHeader` keeps an absent or empty value
 as `""`. Use `gentooling.LookupEAPI` for exact capabilities.
 The [Go audit](../../pmscheck/eapiaudit/audit.go) follows typed assignments,
-direct calls and returns in the selected packages. Pass imported packages
-explicitly to `eapiaudit.Check`. It reports ordering, numeric conversions
-and common string normalization calls for review. It cannot follow all
-dynamic dispatch, reflection, containers or shell code.
+function values, closures, interface calls, bound methods and returns.
+Pass imported packages explicitly to `eapiaudit.Check`. It tracks individual
+record fields and constant map keys, including fixed lists of keys in
+range loops. It reports ordering, numeric conversion and common string
+normalization calls. A direct blank-field check preserves the input.
+Run `go test -count=1 ./pmscheck/eapiaudit` for the mutation fixtures.
+
+This is a source review aid. Results depend on the selected build tags
+and recognizable identifier sources. Nested containers, reflection,
+pointer aliases, method expressions and shell programs need separate
+review. Multiple calls to one function can share a result path.
 
 ## Repository layout
 

@@ -77,14 +77,16 @@ func Check(ctx context.Context, dir string, patterns ...string) ([]string, error
 			}
 			files = append(files, file)
 		}
-		info := &types.Info{Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}, Types: map[ast.Expr]types.TypeAndValue{}}
+		info := &types.Info{Selections: map[*ast.SelectorExpr]*types.Selection{}, Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}, Types: map[ast.Expr]types.TypeAndValue{}}
 		if _, err := config.Check(pkg.ImportPath, fset, files, info); err != nil {
 			return nil, err
 		}
 		for _, file := range files {
-			a.scan(file, info)
+			fileInfo := &analysisInfo{Info: info, ranges: map[types.Object][]string{}, presence: map[*ast.CallExpr]bool{}}
+			a.body(file, fileInfo, "", nil)
 		}
 	}
+	a.resolveCalls()
 	return a.findings(), nil
 }
 
@@ -95,18 +97,27 @@ type slot struct {
 	object   types.Object
 	function string
 	index    int
+	field    string
+	literal  bool
 }
 
 var source = slot{function: "EAPI"}
 
 type audit struct {
-	fset  *token.FileSet
-	flow  map[slot][]slot
-	sinks map[slot][]string
+	fset     *token.FileSet
+	flow     map[slot][]slot
+	sinks    map[slot][]string
+	reverse  map[slot][]slot
+	calls    []indirect
+	concrete map[slot]types.Type
+	methods  map[slot]methodValue
 }
 
 func newAudit(fset *token.FileSet) *audit {
-	return &audit{fset: fset, flow: map[slot][]slot{}, sinks: map[slot][]string{}}
+	return &audit{
+		fset: fset, flow: map[slot][]slot{}, reverse: map[slot][]slot{},
+		sinks: map[slot][]string{}, concrete: map[slot]types.Type{}, methods: map[slot]methodValue{},
+	}
 }
 
 func (a *audit) findings() []string {
@@ -135,7 +146,7 @@ func identifier(name string) bool {
 	return false
 }
 
-func callTarget(info *types.Info, expr ast.Expr) *types.Func {
+func callTarget(info *analysisInfo, expr ast.Expr) *types.Func {
 	var id *ast.Ident
 	switch x := ast.Unparen(expr).(type) {
 	case *ast.Ident:
@@ -151,7 +162,7 @@ func callTarget(info *types.Info, expr ast.Expr) *types.Func {
 
 // Trace aliases, assignments, tuple returns, indexed metadata and direct
 // calls. Equality, ordinary switch cases and exact table lookups are fine.
-func value(info *types.Info, expr ast.Expr, index int) slot {
+func value(info *analysisInfo, expr ast.Expr, index int) slot {
 	switch x := ast.Unparen(expr).(type) {
 	case *ast.Ident:
 		if identifier(x.Name) {
@@ -161,13 +172,47 @@ func value(info *types.Info, expr ast.Expr, index int) slot {
 			return slot{object: obj}
 		}
 	case *ast.SelectorExpr:
+		if sel := info.Selections[x]; sel != nil && sel.Kind() == types.MethodVal && types.IsInterface(sel.Recv()) {
+			return slot{function: localKey(x)}
+		}
+		if sel := info.Selections[x]; sel != nil && sel.Kind() == types.FieldVal && !identifier(x.Sel.Name) {
+			base := value(info, x.X, 0)
+			if base != (slot{}) && base.field == "" {
+				return base.member("." + x.Sel.Name)
+			}
+		}
 		return value(info, x.Sel, index)
+	case *ast.FuncLit:
+		return slot{function: localKey(x), literal: true}
+	case *ast.UnaryExpr:
+		if x.Op == token.AND {
+			return value(info, x.X, 0)
+		}
+	case *ast.CompositeLit:
+		return slot{function: localKey(x)}
+	case *ast.TypeAssertExpr:
+		if index == 0 {
+			return value(info, x.X, 0)
+		}
+	case *ast.IndexListExpr:
+		return value(info, x.X, index)
 	case *ast.IndexExpr:
+		if index != 0 {
+			return slot{}
+		}
 		if k := info.Types[x.Index].Value; k != nil && k.ExactString() == `"EAPI"` {
 			return source
 		}
+		if t := info.TypeOf(x.X); t != nil {
+			switch t.Underlying().(type) {
+			case *types.Map:
+				return value(info, x.X, 0).member(mapKey(info, x.Index))
+			case *types.Array, *types.Slice, *types.Signature:
+				return value(info, x.X, 0)
+			}
+		}
 	case *ast.CallExpr:
-		if fn := callTarget(info, x.Fun); fn != nil {
+		if fn := direct(info, x.Fun); fn != nil {
 			if index == 0 && identifier(fn.Name()) {
 				return source
 			}
@@ -179,95 +224,190 @@ func value(info *types.Info, expr ast.Expr, index int) slot {
 		if info.Types[x.Fun].IsType() && len(x.Args) == 1 {
 			return value(info, x.Args[0], 0)
 		}
+		return slot{function: localKey(x), index: -1 - index}
 	}
 	return slot{}
 }
 
 func (a *audit) edge(from, to slot) {
-	if from != (slot{}) && to != (slot{}) && from != to {
+	if from != (slot{}) && to != (slot{}) && from != to && !slices.Contains(a.flow[from], to) {
 		a.flow[from] = append(a.flow[from], to)
+		a.reverse[to] = append(a.reverse[to], from)
 	}
 }
 
-func (a *audit) scan(file *ast.File, info *types.Info) {
-	assign := func(from []ast.Expr, to []slot) {
-		for i, dst := range to {
-			if i < len(from) {
-				a.edge(value(info, from[i], 0), dst)
-			} else if len(from) == 1 {
-				if _, ok := info.TypeOf(from[0]).(*types.Tuple); ok {
-					a.edge(value(info, from[0], i), dst)
-				}
-			}
+func localKey(x ast.Node) string { return fmt.Sprintf("@%d", x.Pos()) }
+
+func direct(info *analysisInfo, expr ast.Expr) *types.Func {
+	switch x := ast.Unparen(expr).(type) {
+	case *ast.IndexExpr:
+		return direct(info, x.X)
+	case *ast.IndexListExpr:
+		return direct(info, x.X)
+	case *ast.SelectorExpr:
+		if sel := info.Selections[x]; sel != nil && types.IsInterface(sel.Recv()) {
+			return nil
 		}
 	}
-	flag := func(arg ast.Expr, pos token.Pos, op string) {
-		key := value(info, arg, 0)
-		if key != (slot{}) {
-			a.sinks[key] = append(a.sinks[key], fmt.Sprintf("%s: EAPI used with %s", a.fset.Position(pos), op))
+	return callTarget(info, expr)
+}
+
+func (a *audit) input(info *analysisInfo, e ast.Expr, index int) slot {
+	key := value(info, e, index)
+	t := info.TypeOf(e)
+	if tuple, ok := t.(*types.Tuple); ok && index < tuple.Len() {
+		t = tuple.At(index).Type()
+	}
+	if key != (slot{}) && key != source && t != nil && !types.IsInterface(t) {
+		switch types.Unalias(t).(type) {
+		case *types.Pointer, *types.Named:
+			a.concrete[key] = t
 		}
 	}
-	for _, decl := range file.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Body == nil {
-			continue
-		}
-		f := info.Defs[fn.Name].(*types.Func)
-		sig := f.Type().(*types.Signature)
+	return key
+}
+
+// Visit each function separately. Returns in a closure belong to its own
+// signature even when it captures variables from an enclosing function.
+func (a *audit) body(node ast.Node, info *analysisInfo, name string, sig *types.Signature) {
+	var returns []slot
+	if sig != nil {
 		for i := 0; i < sig.Params().Len(); i++ {
 			p := sig.Params().At(i)
 			dst := slot{object: p}
-			a.edge(slot{function: f.FullName(), index: i}, dst)
-			if identifier(p.Name()) || f.Name() == "Lookup" && f.Pkg().Name() == "eapi" || i == 0 && (f.Name() == "LookupEAPI" || f.Name() == "KnownEAPI") {
+			a.edge(slot{function: name, index: i}, dst)
+			if identifier(p.Name()) || i == 0 && (strings.HasSuffix(name, ".LookupEAPI") || strings.HasSuffix(name, ".KnownEAPI")) {
 				a.edge(source, dst)
 			}
 		}
-		var returns []slot
 		for i := 0; i < sig.Results().Len(); i++ {
-			dst := slot{function: f.FullName(), index: -1 - i}
+			result := sig.Results().At(i)
+			dst := slot{function: name, index: -1 - i}
 			returns = append(returns, dst)
-			a.edge(slot{object: sig.Results().At(i)}, dst)
+			a.edge(slot{object: result}, dst)
 		}
-		ast.Inspect(fn.Body, func(n ast.Node) bool {
-			switch x := n.(type) {
-			case *ast.AssignStmt:
-				var dst []slot
-				for _, e := range x.Lhs {
-					dst = append(dst, value(info, e, 0))
+	}
+	assign := func(from []ast.Expr, to []slot) {
+		for i, dst := range to {
+			if i < len(from) {
+				a.edge(a.input(info, from[i], 0), dst)
+			} else if len(from) == 1 {
+				if _, ok := info.TypeOf(from[0]).(*types.Tuple); ok {
+					a.edge(a.input(info, from[0], i), dst)
 				}
-				assign(x.Rhs, dst)
-			case *ast.ValueSpec:
-				var dst []slot
-				for _, id := range x.Names {
-					dst = append(dst, value(info, id, 0))
+			}
+		}
+	}
+	ast.Inspect(node, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.FuncDecl:
+			if x.Body != nil {
+				fn, ok := info.Defs[x.Name].(*types.Func)
+				if !ok {
+					return false
 				}
-				assign(x.Values, dst)
-			case *ast.ReturnStmt:
-				if identifier(f.Name()) && len(x.Results) > 0 {
-					a.edge(source, value(info, x.Results[0], 0))
+				sig := fn.Type().(*types.Signature)
+				a.body(x.Body, info, fn.FullName(), sig)
+				if fn.Name() == "Lookup" && fn.Pkg().Name() == "eapi" {
+					for i := 0; i < sig.Params().Len(); i++ {
+						a.edge(source, slot{object: sig.Params().At(i)})
+					}
 				}
-				assign(x.Results, returns)
-			case *ast.BinaryExpr:
-				switch x.Op {
-				case token.LSS, token.LEQ, token.GTR, token.GEQ:
-					flag(x.X, x.Pos(), x.Op.String())
-					flag(x.Y, x.Pos(), x.Op.String())
+				if identifier(fn.Name()) {
+					a.edge(source, slot{function: fn.FullName(), index: -1})
 				}
-			case *ast.CallExpr:
-				callee := callTarget(info, x.Fun)
-				if callee == nil {
-					break
-				}
-				name := callee.FullName()
-				for i, arg := range x.Args {
-					a.edge(value(info, arg, 0), slot{function: name, index: i})
-					switch name {
-					case "strconv.Atoi", "strconv.ParseInt", "strconv.ParseUint", "strconv.ParseFloat", "strings.Compare", "cmp.Compare", "strings.EqualFold", "strings.TrimSpace", "strings.ToLower", "strings.ToUpper", "strings.HasPrefix", "strings.HasSuffix", "bytes.Compare":
-						flag(arg, x.Pos(), name)
+			}
+			return false
+		case *ast.FuncLit:
+			key := localKey(x)
+			a.body(x.Body, info, key, info.TypeOf(x).(*types.Signature))
+			return false
+		case *ast.SelectorExpr:
+			if sel := info.Selections[x]; sel != nil && sel.Kind() == types.MethodVal && types.IsInterface(sel.Recv()) {
+				a.methods[value(info, x, 0)] = methodValue{a.input(info, x.X, 0), sel.Obj().(*types.Func)}
+			}
+		case *ast.AssignStmt:
+			var dst []slot
+			for _, e := range x.Lhs {
+				dst = append(dst, value(info, e, 0))
+			}
+			assign(x.Rhs, dst)
+		case *ast.ValueSpec:
+			var dst []slot
+			for _, id := range x.Names {
+				dst = append(dst, value(info, id, 0))
+			}
+			assign(x.Values, dst)
+		case *ast.ReturnStmt:
+			if len(x.Results) > 0 && identifier(name[strings.LastIndex(name, ".")+1:]) {
+				a.edge(source, value(info, x.Results[0], 0))
+			}
+			assign(x.Results, returns)
+		case *ast.IndexExpr:
+			if keys := info.keys(x.Index); len(keys) > 0 {
+				if _, ok := info.TypeOf(x.X).Underlying().(*types.Map); ok {
+					for _, key := range keys {
+						from := value(info, x.X, 0).member(key)
+						if key == `["EAPI"]` {
+							from = source
+						}
+						a.edge(from, value(info, x, 0))
 					}
 				}
 			}
-			return true
-		})
+		case *ast.RangeStmt:
+			info.recordKeys(x)
+			if x.Value != nil {
+				switch info.TypeOf(x.X).Underlying().(type) {
+				case *types.Map:
+					a.edge(value(info, x.X, 0).member("*"), value(info, x.Value, 0))
+				case *types.Slice, *types.Array:
+					a.edge(value(info, x.X, 0), value(info, x.Value, 0))
+				}
+			}
+		case *ast.CompositeLit:
+			switch t := info.TypeOf(x).Underlying().(type) {
+			case *types.Map:
+				for _, element := range x.Elts {
+					kv := element.(*ast.KeyValueExpr)
+					a.edge(a.input(info, kv.Value, 0), value(info, x, 0).member(mapKey(info, kv.Key)))
+				}
+			case *types.Array, *types.Slice:
+				for _, element := range x.Elts {
+					if kv, ok := element.(*ast.KeyValueExpr); ok {
+						element = kv.Value
+					}
+					a.edge(a.input(info, element, 0), value(info, x, 0))
+				}
+			case *types.Struct:
+				for i, e := range x.Elts {
+					if kv, ok := e.(*ast.KeyValueExpr); ok {
+						a.edge(a.input(info, kv.Value, 0), value(info, x, 0).member("."+kv.Key.(*ast.Ident).Name))
+					} else {
+						a.edge(a.input(info, e, 0), value(info, x, 0).member("."+t.Field(i).Name()))
+					}
+				}
+			}
+		case *ast.BinaryExpr:
+			if x.Op == token.EQL || x.Op == token.NEQ {
+				info.presenceCheck(x.X, x.Y)
+				info.presenceCheck(x.Y, x.X)
+			}
+			switch x.Op {
+			case token.LSS, token.LEQ, token.GTR, token.GEQ:
+				for _, arg := range []ast.Expr{x.X, x.Y} {
+					a.flag(value(info, arg, 0), x.Pos(), x.Op.String())
+				}
+			}
+		case *ast.CallExpr:
+			a.call(x, info)
+		}
+		return true
+	})
+}
+
+func (a *audit) flag(key slot, pos token.Pos, op string) {
+	if key != (slot{}) {
+		a.sinks[key] = append(a.sinks[key], fmt.Sprintf("%s: EAPI used with %s", a.fset.Position(pos), op))
 	}
 }
