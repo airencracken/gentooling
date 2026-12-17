@@ -445,3 +445,27 @@ For an entirely new build attempt, compare only newly appended lines
 against the full sequence. Never assume an interrupted transaction requires
 reinstalling the package. The PMS limits invocations within a build process.
 The manager determines how to handle an uncertain commit.
+
+## Source downloads
+
+Run `go run ./cmd/pmsfetch > fetch.jsonl`. Each line describes one
+independent case. Start an HTTP server on loopback and replace `{server}`
+with its base URL. Return the literal bytes from `responses` for each
+matching request path including its query. Return 404 for other requests.
+
+Build Manifest DIST records from `manifest_bytes` using byte lengths
+and SHA512. Start a fresh DISTDIR with just `initial`. Configure the
+implicit mirror, thirdpartymirrors, ARCH, USE and ebuild metadata from
+the case. Record requests, outcome and the resulting files.
+
+- `ok` requires verified files matching `files`.
+- `manual` requires user input. `failure` means no source provided
+  verified bytes. Neither may publish a failed download.
+- `invalid` probes rejection of selective prefixes before EAPI 8,
+  including in an inactive branch. This is a metadata validation check.
+
+The reference trace uses Gentoo's filename-hash layout followed by flat
+paths, then the origin. Implementations may choose other mirror policies,
+orders and retry counts. Compare allowed destinations, exact URI paths,
+renames and final bytes independently of those choices. For explicit
+mirrors, preserve the source path even when saving under a new name.

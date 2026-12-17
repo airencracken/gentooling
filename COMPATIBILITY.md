@@ -201,3 +201,6 @@ For installer availability during standalone removal, replay
 
 For replacement interruptions and invocation counts see
 [`pmscheck.RetryCases`](cmd/pmscheck/README.md#interrupted-replacements).
+
+For source downloads, restrictions and mirror selection see
+[`pmscheck.FetchCases`](cmd/pmscheck/README.md#source-downloads).
