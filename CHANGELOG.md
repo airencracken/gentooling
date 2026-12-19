@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Compare enabled USE and build settings with `CompareBuilds`. Missing
+  metadata stays unknown, and compiler and linker flag order is preserved.
+
 - Reject invalid repository identities and invalid slot or subslot names
   consistently across configuration, installed and cached package readers.
 - Read the target root's shipped repos.conf on stage3 systems. Local
