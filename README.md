@@ -92,6 +92,45 @@ flags, sorts decisions by name, and retains applied evidence in policy
 precedence order. Consumers decide whether a package is stable and pass that
 decision explicitly.
 
+## Inspect sets and slots
+
+Use one `NewSetExpander` per configuration snapshot. Supply direct members
+for each named set, including the leading `@` on nested references. Your
+loader decides which sets exist and validates the package atoms. Expansion
+retains the first occurrence of each leaf and rejects cycles and paths
+longer than 64 sets.
+
+```go
+sets := gentooling.NewSetExpander(loadMembers)
+members, err := sets.Expand("@world")
+```
+
+`CompareSlots(candidate, installed)` returns a `SlotEffect` and the matching
+installed identities. A subslot change is a reason to inspect consumers.
+Use `Atom.BindsSubslot()` on active installed dependencies to distinguish
+a recorded binding such as `cat/lib:0/1=` from `cat/lib:=`.
+
+## Read merge history
+
+Import `github.com/airencracken/gentooling/mergehistory` and pass the log
+paths explicitly. Plain, gzip, and bzip2 logs may overlap across rotations.
+
+```go
+report, err := mergehistory.Read(ctx, paths)
+if err != nil {
+    return err
+}
+stats := mergehistory.Summarize(report.Events)
+estimate, ok := mergehistory.Predict(report.Events, "sys-process/htop",
+    "sys-process/htop-3.5.3", "gentoo", "/")
+```
+
+Check `report.MalformedLines` before relying on the history. Predictions
+use the median of successful runs of the requested version, falling back
+to the same package. Pass an empty version to pool versions. Logs do not
+identify build flags or hardware. On Linux, `CurrentMerges` checks for
+active build log writers under a caller-supplied proc directory.
+
 ## Compare package keywords
 
 Feed recipes to `KeywordHistory.Add` in ascending version order, including

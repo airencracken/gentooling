@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Expand nested package sets with `NewSetExpander`, inspect recorded
+  bindings with `Atom.BindsSubslot`, and compare slots with `CompareSlots`.
+- Read Portage-compatible logs, summarize timings, estimate build times,
+  and inspect running merges with the separate `mergehistory` package.
+
 - Compare recipe keyword declarations by package, repository, and slot
   with `KeywordHistory`. Resolve named removals with `EffectiveKeywords`.
 - Split optional versions with `SplitCPV` and search the public Gentoo
