@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Compare recipe keyword declarations by package, repository, and slot
+  with `KeywordHistory`. Resolve named removals with `EffectiveKeywords`.
+- Split optional versions with `SplitCPV` and search the public Gentoo
+  Bugzilla with the separate `bugzilla` package.
+
 - Compare enabled USE and build settings with `CompareBuilds`. Missing
   metadata stays unknown, and compiler and linker flag order is preserved.
 

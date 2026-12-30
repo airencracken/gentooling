@@ -29,15 +29,28 @@ func (p PackageID) CPV() string {
 // ParsePackageID parses a category/package-version identity. It deliberately
 // does not accept dependency atom operators.
 func ParsePackageID(value string) (PackageID, error) {
-	category, pf, ok := strings.Cut(value, "/")
-	if !ok || !ValidCategoryName(category) {
-		return PackageID{}, fmt.Errorf("%w: package identity %q", ErrInvalidData, value)
+	category, name, version, err := SplitCPV(value)
+	if err != nil {
+		return PackageID{}, err
 	}
-	name, version := splitVersion(pf)
-	if version == "" || !ValidPackageName(name) {
+	if version == "" {
 		return PackageID{}, fmt.Errorf("%w: package identity %q", ErrInvalidData, value)
 	}
 	return PackageID{Category: category, Name: name, Version: version}, nil
+}
+
+// SplitCPV separates a category/package with an optional version and revision.
+// It rejects atom operators, slots, repository qualifiers and USE constraints.
+// Use ParsePackageID when a version is required.
+func SplitCPV(value string) (category, name, version string, err error) {
+	category, pf, ok := strings.Cut(value, "/")
+	if ok && ValidCategoryName(category) {
+		name, version = splitVersion(pf)
+		if ValidPackageName(name) {
+			return category, name, version, nil
+		}
+	}
+	return "", "", "", fmt.Errorf("%w: package identity %q", ErrInvalidData, value)
 }
 
 // Only the revision can introduce a second hyphen in a version. Check

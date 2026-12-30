@@ -92,6 +92,49 @@ flags, sorts decisions by name, and retains applied evidence in policy
 precedence order. Consumers decide whether a package is stable and pass that
 decision explicitly.
 
+## Compare package keywords
+
+Feed recipes to `KeywordHistory.Add` in ascending version order, including
+older versions outside the requested range. Each category, package,
+repository, and main slot has its own history. A subslot change keeps the
+same history. The first recipe has a zero `Previous` identity.
+
+```go
+var history gentooling.KeywordHistory
+id := gentooling.PackageID{
+	Category: "app-misc", Name: "example", Repository: "gentoo", Slot: "0", Version: "1",
+}
+history.Add(id, []string{"~amd64", "arm64"})
+id.Version = "2"
+diff := history.Add(id, []string{"amd64", "arm64"})
+// diff.Added is ["amd64"] and diff.Removed is ["~amd64"].
+```
+
+The history compares declared tokens. Use `EffectiveKeywords` for the
+active declarations after removals, and `EvaluateVisibility` to include
+the operator’s masks and keyword policy. `SplitCPV` accepts either a plain
+package name with its category or a versioned one. `ParsePackageID`
+requires a version.
+
+## Search Gentoo Bugzilla
+
+Import `github.com/airencracken/gentooling/bugzilla` for explicit, read-only
+queries. The core package has no dependency on this HTTP client. Ask the
+operator before sending a package name or free text to a public service.
+
+```go
+client := bugzilla.Client{}
+reports, err := client.Search(ctx, bugzilla.Query{
+	Kind: "package", Text: "x11-libs/gtk+-2.24.33-r4", Limit: 20,
+})
+```
+
+Package mode sends the category and package name. The version stays local
+and ranks exact title matches within the returned page. The other search
+modes are `id`, `summary`, and `comments`. Set `All` to include closed
+reports. The client refuses redirects and limits responses to 1 MiB.
+Treat returned text as untrusted when displaying it.
+
 ## Profile evaluation and explanations
 
 Profile inspection, discovery and comparison are library operations with explicit

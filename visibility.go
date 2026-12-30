@@ -91,11 +91,11 @@ func (config EffectiveConfig) EvaluateVisibility(ctx context.Context, candidate 
 		Package: candidate.ID, Architecture: architecture,
 		Status: VisibilityVisible, Visible: true,
 	}
-	for _, raw := range candidate.Keywords {
-		if !ValidPackageKeyword(raw) {
-			return VisibilityResult{}, fmt.Errorf("%w: package keyword %q", ErrInvalidData, raw)
-		}
+	keywords, err := EffectiveKeywords(candidate.Keywords)
+	if err != nil {
+		return VisibilityResult{}, err
 	}
+	result.PackageKeywords = keywords
 	for _, rule := range config.PackageMasks {
 		matched, err := visibilityRuleMatches(rule.Atom, candidate.ID)
 		if err != nil {
@@ -122,7 +122,6 @@ func (config EffectiveConfig) EvaluateVisibility(ctx context.Context, candidate 
 		}
 	}
 
-	result.PackageKeywords = applyKeywordTokens(nil, candidate.Keywords)
 	accepted := []string{architecture}
 	for _, change := range config.AcceptKeywords {
 		accepted = applyKeywordChange(accepted, change.Keyword, change.Enabled)
@@ -183,17 +182,22 @@ func hasArchitectureKeyword(keywords []string, architecture string) bool {
 	return containsString(keywords, architecture) || containsString(keywords, "~"+architecture)
 }
 
-func applyKeywordTokens(previous, changes []string) []string {
-	result := append([]string(nil), previous...)
-	for _, raw := range changes {
-		// In KEYWORDS, -* applies only to unlisted architectures.
-		if raw == "-*" {
-			continue
+// EffectiveKeywords returns the active package KEYWORDS in declaration
+// order. Named negatives remove earlier declarations, and -* only affects
+// unlisted architectures. An invalid token rejects the entire input.
+// This function does not apply ACCEPT_KEYWORDS or package masks.
+func EffectiveKeywords(declarations []string) ([]string, error) {
+	var result []string
+	for _, raw := range declarations {
+		if !ValidPackageKeyword(raw) {
+			return nil, fmt.Errorf("%w: package keyword %q", ErrInvalidData, raw)
 		}
-		enabled := !strings.HasPrefix(raw, "-")
-		result = applyKeywordChange(result, strings.TrimPrefix(raw, "-"), enabled)
+		if raw != "-*" {
+			keyword, removed := strings.CutPrefix(raw, "-")
+			result = applyKeywordChange(result, keyword, !removed)
+		}
 	}
-	return result
+	return result, nil
 }
 
 func applyKeywordChange(previous []string, keyword string, enabled bool) []string {

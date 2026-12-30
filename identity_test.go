@@ -39,3 +39,23 @@ func FuzzParsePackageIDNeverPanics(f *testing.F) {
 		}
 	})
 }
+
+func TestSplitCPV(t *testing.T) {
+	for _, tc := range []struct{ value, name, version string }{
+		{"x11-libs/gtk+", "gtk+", ""},
+		{"x11-libs/gtk+-2.24.33-r4", "gtk+", "2.24.33-r4"},
+		{"x11-libs/font-100dpi-1.2_rc1", "font-100dpi", "1.2_rc1"},
+		{"x11-libs/foo-1-r999999999999999999999", "foo", "1-r999999999999999999999"},
+	} {
+		cat, name, version, err := SplitCPV(tc.value)
+		if err != nil || cat != "x11-libs" || name != tc.name || version != tc.version {
+			t.Fatalf("%q: %q %q %q %v", tc.value, cat, name, version, err)
+		}
+	}
+	for _, raw := range []string{"", "pkg", "cat/", "cat/pkg-1-2", "=cat/pkg-1", "cat/pkg:0", "cat/pkg::repo", "cat/pkg[foo]", "a/b/c"} {
+		cat, name, version, err := SplitCPV(raw)
+		if !errors.Is(err, ErrInvalidData) || cat != "" || name != "" || version != "" {
+			t.Errorf("%q: %q %q %q %v", raw, cat, name, version, err)
+		}
+	}
+}
