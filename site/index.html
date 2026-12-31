@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="description" content="Use Go to parse Gentoo package identities, inspect mounted installations, and check incomplete package records.">
+	<title>gentooling — Go libraries for Gentoo</title>
+	<link rel="icon" href="gentooling.svg" type="image/svg+xml">
+	<link rel="stylesheet" href="gentooling.css">
+</head>
+<body>
+<header class="wrap">
+	<a class="logo" href="./"><img src="gentooling.svg" alt="" width="44" height="48">gentooling</a>
+	<nav aria-label="Main">
+		<a href="#guide">Field guide</a>
+		<a href="#start">Get started</a>
+		<a href="https://github.com/airencracken/gentooling">GitHub ↗</a>
+	</nav>
+</header>
+<main>
+	<section class="wrap hero">
+		<div>
+			<p class="tag"><i></i> Gentoo Linux / Go libraries</p>
+			<h1>Read Gentoo <br>systems <em>from Go.</em></h1>
+			<p class="intro">Parse a package name, inspect a mounted root, or find gaps in the installed package database. Use the same Go libraries that power Arise and Maize.</p>
+			<a class="button" href="#start">Try the library <span aria-hidden="true">↓</span></a>
+		</div>
+		<div class="sample">
+			<fieldset>
+				<legend>Choose a package identity example</legend>
+				<div class="bar"><span>ParsePackageID</span><span>v0.11.1</span></div>
+				<h2>Where does the version start?</h2>
+				<input type="radio" name="example" id="revision" checked><label for="revision">Revision</label>
+				<input type="radio" name="example" id="patch"><label for="patch">Patch</label>
+				<input type="radio" name="example" id="atom"><label for="atom">Operator</label>
+				<div class="states">
+					<section class="revision">
+						<h3>Input</h3><code>sys-kernel/gentoo-sources-6.12.31-r1</code>
+						<dl><dt>Category</dt><dd>sys-kernel</dd><dt>Name</dt><dd>gentoo-sources</dd><dt>Version</dt><dd>6.12.31-r1</dd></dl>
+						<p>Both words in gentoo-sources belong to the name. The revision stays with the version.</p>
+					</section>
+					<section class="patch">
+						<h3>Input</h3><code>sys-kernel/gentoo-kernel-bin-6.18.71_p1</code>
+						<dl><dt>Category</dt><dd>sys-kernel</dd><dt>Name</dt><dd>gentoo-kernel-bin</dd><dt>Version</dt><dd>6.18.71_p1</dd></dl>
+						<p>The patch suffix <b>_p1</b> is part of the version. The package name keeps both hyphens.</p>
+					</section>
+					<section class="atom">
+						<h3>Input</h3><code>&gt;=dev-lang/python-3.13</code>
+						<dl><dt>Error</dt><dd>ErrInvalidData</dd></dl>
+						<p>The operator <b>&gt;=</b> asks for a range of versions. This function expects one package identity.</p>
+					</section>
+				</div>
+			</fieldset>
+			<small>Choose an example to see how the Go parser handles each input. The examples use saved parser results.</small>
+		</div>
+	</section>
+	<section class="guide" id="guide">
+		<div class="wrap">
+			<p class="tag">Field guide / 01–03</p>
+			<h2>Inspect a Gentoo installation</h2>
+			<article>
+				<h3>Choose a root</h3>
+				<div><p>Use <code>/</code> on a running system. For a rescue job, point the library at a mounted Gentoo installation.</p>
+				<pre><code>paths := gentooling.DefaultSystemPaths("/mnt/gentoo")</code></pre></div>
+			</article>
+			<article>
+				<h3>Read installed packages</h3>
+				<div><p>For diagnostics, keep the readable records and check the issues alongside them. Use a Go context to cancel a long scan.</p>
+				<pre><code>inv, err := gentooling.ReadInstalled(ctx, paths,
+	gentooling.InstalledOptions{
+		Integrity: gentooling.AllowPartial,
+	})
+if err != nil {
+	return err
+}
+fmt.Println(len(inv.Packages), len(inv.Issues))</code></pre></div>
+			</article>
+			<article>
+				<h3>Handle missing evidence</h3>
+				<div><p>When a decision depends on a complete inventory, choose <code>gentooling.RequireComplete</code> and stop on error. A damaged record could hide a dependency.</p>
+				<p><a href="https://pkg.go.dev/github.com/airencracken/gentooling@v0.11.1#ReadInstalled">Read the inventory API ↗</a></p></div>
+			</article>
+		</div>
+	</section>
+	<section id="start" class="wrap build">
+		<div>
+			<p class="tag">Go module / v0.11.1</p>
+			<h2>Get started</h2>
+			<p>Use Go 1.24 or newer. In an existing module, add gentooling and try the parser. You can run this example on a machine without Gentoo.</p>
+			<a href="https://github.com/airencracken/gentooling/tree/v0.11.1">Browse the tagged source ↗</a>
+		</div>
+		<div>
+			<pre><code>go get github.com/airencracken/gentooling@v0.11.1</code></pre>
+			<pre><code>package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/airencracken/gentooling"
+)
+
+func main() {
+	value := "sys-apps/portage-3.0.83-r2"
+	id, err := gentooling.ParsePackageID(value)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(id.CP(), id.Version)
+}</code></pre>
+		</div>
+	</section>
+</main>
+<footer class="wrap">
+	<span>gentooling / GPL-3.0-only</span>
+	<a href="https://airencracken.github.io/arise/">Arise · Packages and recovery ↗</a>
+	<a href="https://github.com/airencracken/maize">Maize · Kernel configuration ↗</a>
+</footer>
+</body>
+</html>
