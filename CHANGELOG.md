@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Read Linux PCI functions, USB devices and their drivers, DMI labels,
+  network interfaces, and whole block devices through `hardware` with an
+  explicit sysfs root and optional ID databases.
+
 - Compare a Linux x86 CPU inventory against Gentoo's flag descriptions
   with `cpuflags.X86`. Report common and processor-specific capabilities.
 

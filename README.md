@@ -101,6 +101,26 @@ flags, sorts decisions by name, and retains applied evidence in policy
 precedence order. Consumers decide whether a package is stable and pass that
 decision explicitly.
 
+## Identify Linux hardware
+
+Open a sysfs tree explicitly. For a live machine, use `os.OpenRoot("/sys")`
+and close it when you finish. To inspect another machine, provide a captured
+tree with its relative links intact. A bind-mounted `/sys` describes the
+machine doing the rescue.
+
+| Call | Result |
+| --- | --- |
+| `hardware.ReadPCI(ctx, sys, names)` | PCI addresses, IDs, class codes, drivers, and module aliases |
+| `hardware.ReadUSB(ctx, sys, names)` | USB devices and root hubs, with their individual interfaces and drivers |
+| `hardware.ReadSystem(ctx, sys)` | DMI system, board, and firmware labels, device-backed network interfaces, and whole block devices |
+
+Use `hardware.ReadIDs(reader)` on `pci.ids` or `usb.ids` for the corresponding
+bus. Pass `hardware.Names{}` when the database is unavailable. Join a
+network endpoint's `PCIAddress` to the PCI function's `Address` when present.
+A missing driver does not establish whether the hardware is supported.
+Inspectors only read metadata. They do not probe disks or execute utilities.
+Treat device labels as untrusted input before rendering them in a terminal.
+
 ## Compare x86 CPU flags
 
 Pass readers for a machine's `/proc/cpuinfo` and a Gentoo repository's
