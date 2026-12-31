@@ -1,6 +1,17 @@
 # Changelog
 
-## Unreleased
+## v0.12.0 (candidate)
+
+This release expands shared inspection and comparison APIs used by Arise
+and Maize. Check repository and slot identifiers before upgrading if you
+keep hand-written metadata. Readers now reject invalid names.
+
+- Identify external kernel module packages and compare recorded artifacts
+  with a target kernel release using `ReadInstalledKernelModules` and
+  `ClassifyInstalledKernelModules`. These checks describe ownership records.
+  They cannot establish that a driver will load.
+- Replay portable EAPI 7, 8, and 9 probes for downloads, phase environments,
+  interrupted replacements, removals, and cross-root installations.
 
 - Expand nested package sets with `NewSetExpander`, inspect recorded
   bindings with `Atom.BindsSubslot`, and compare slots with `CompareSlots`.
