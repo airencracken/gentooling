@@ -129,6 +129,17 @@ Use `hardware.ReadIDs(reader)` on `pci.ids` or `usb.ids` for the corresponding
 bus. Pass `hardware.Names{}` when the database is unavailable. Join a
 network endpoint's `PCIAddress` to the PCI function's `Address` when present.
 A missing driver does not establish whether the hardware is supported.
+
+On Linux, pass a release directory such as `/lib/modules/$(uname -r)` to
+`modalias.Load(ctx, dir)`. Check `index.Missing` before drawing conclusions.
+Use `index.Match(alias)` with a PCI function or USB interface modalias to
+find competing drivers. A present module file does not guarantee a successful
+probe. A second index can identify drivers omitted from a minimal kernel.
+
+`index.Leaves(aliases, modules)` lists installed PCI and USB driver modules
+with no observed match or recorded hard dependents. Include historical
+devices and loaded modules in those inputs. Check boot paths and package
+requirements separately before changing a configuration.
 Inspectors only read metadata. They do not probe disks or execute utilities.
 Treat device labels as untrusted input before rendering them in a terminal.
 

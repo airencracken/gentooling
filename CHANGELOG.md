@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Match PCI and USB aliases against installed and built-in drivers with
+  `modalias.Load`. Review unobserved driver modules with `Index.Leaves`.
+
 - Follow exact mountpoints through device mapper, partitions, and
   backing block devices with `storage.Mount`.
 
