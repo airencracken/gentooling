@@ -1,6 +1,13 @@
-# Next significant release
+# Publish the field guide
 
-- [ ] Review the field guide in `site/index.html` alongside the Maize and Arise guides. Keep examples pinned to a published module tag. Recheck installation and all three parser examples against that tag.
-- [ ] Verify the guide on desktop and mobile, including keyboard navigation. Update the Maize footer link to its Pages site once that site is live.
-- [ ] After releasing, enable GitHub Pages with GitHub Actions as its source. Run **gentooling field guide** manually from `master`.
-- [ ] Verify the [public guide](https://airencracken.github.io/gentooling/), its assets, and the API links. Link it from the README and the other two sites.
+- Update the version, examples, and download links in `site/index.html`.
+  Verify the installation command and all three package identity examples against the published module. Check the API links on pkg.go.dev.
+- Test the interactive example with the keyboard and check the layout on mobile and desktop.
+- After the release, run the Pages workflow from `master`.
+
+```sh
+gh workflow run pages.yml --ref master -R airencracken/gentooling
+```
+
+Open the [published guide](https://airencracken.github.io/gentooling/)
+and verify its assets, release links, and links to the other three projects.
