@@ -1,0 +1,11 @@
+  {
+      "report": [
+          {
+              "lv": [
+                  {"vg_name":"vg", "lv_name":"pool", "lv_attr":"twi-aotz--", "origin":"", "pool_lv":"", "data_percent":"25.12", "metadata_percent":"12.21"},
+                  {"vg_name":"vg", "lv_name":"root", "lv_attr":"Vwi-aotz--", "origin":"", "pool_lv":"pool", "data_percent":"80.00", "metadata_percent":""},
+                  {"vg_name":"vg", "lv_name":"saved", "lv_attr":"Vwi-aotz-k", "origin":"root", "pool_lv":"pool", "data_percent":"80.00", "metadata_percent":""}
+              ]
+          }
+      ]
+  }

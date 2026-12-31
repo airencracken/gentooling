@@ -1,0 +1,10 @@
+  {
+      "report": [
+          {
+              "lv": [
+                  {"vg_name":"vg", "lv_name":"root", "lv_attr":"owi-aos---", "origin":"", "pool_lv":"", "data_percent":"", "metadata_percent":""},
+                  {"vg_name":"vg", "lv_name":"saved", "lv_attr":"swi-aos---", "origin":"root", "pool_lv":"", "data_percent":"0.13", "metadata_percent":""}
+              ]
+          }
+      ]
+  }

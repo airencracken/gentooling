@@ -6,6 +6,11 @@ This release expands shared inspection and comparison APIs used by Arise
 and Maize. Check repository and slot identifiers before upgrading if you
 keep hand-written metadata. Readers now reject invalid names.
 
+- Review Gentoo stage archives without extracting files with `stage.Inspect`
+  or `stage.InspectFile` on Linux. Read saved Btrfs, LVM, and OpenZFS
+  inventories with `snapshots.Read`. Try the [Stageplan example](examples/stageplan)
+  for text, JSON, or interactive review.
+
 - Identify external kernel module packages and compare recorded artifacts
   with a target kernel release using `ReadInstalledKernelModules` and
   `ClassifyInstalledKernelModules`. These checks describe ownership records.

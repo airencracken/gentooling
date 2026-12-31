@@ -2,6 +2,13 @@
 
 Reusable Go libraries for Gentoo system and package tooling.
 
+For a read-only review of a stage3 or stage4 backup, see the
+[Stageplan example](examples/stageplan/). The `stage.Inspect` API reads a
+decompressed tar stream without extracting files. On Linux, use
+`stage.InspectFile` for compressed archives and an optional SHA-512 check.
+Use `snapshots.Read` to review saved storage listings. Terminal dependencies
+live in the example's separate Go module.
+
 The initial API provides explicit system paths, stable package identities, and
 read-only installed-package inventory. Inventory scans support partial
 inspection with typed diagnostics and strict evidence validation for consumers

@@ -1,0 +1,5 @@
+tank/root	filesystem	-	/
+tank/root@before	snapshot	-	-
+tank/root/home	filesystem	-	/home
+tank/test	filesystem	tank/root@before	/mnt/Trial Root
+tank/swap	volume	-	-
