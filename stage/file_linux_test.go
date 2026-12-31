@@ -8,6 +8,7 @@ import (
 	"crypto/sha512"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -46,5 +47,40 @@ func TestInspectFile(t *testing.T) {
 	}
 	if _, err := InspectFile(t.Context(), filepath.Dir(path), ""); err == nil {
 		t.Fatal("accepted directory")
+	}
+}
+
+func TestCompressedFileInterop(t *testing.T) {
+	data := archive(t, member{"var/db/pkg/app-misc/demo-1/CONTENTS", "", tar.TypeReg})
+	for _, codec := range []string{"gzip", "bzip2", "xz", "zstd"} {
+		t.Run(codec, func(t *testing.T) {
+			tool, err := exec.LookPath(codec)
+			if err != nil {
+				t.Skipf("fixture encoder unavailable: %v", err)
+			}
+			cmd := exec.CommandContext(t.Context(), tool, "-c")
+			cmd.Stdin = bytes.NewReader(data)
+			compressed, err := cmd.Output()
+			if err != nil {
+				t.Fatal(err)
+			}
+			file := filepath.Join(t.TempDir(), "archive")
+			if err := os.WriteFile(file, compressed, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if codec == "gzip" || codec == "bzip2" {
+				t.Setenv("PATH", t.TempDir())
+			}
+			inv, err := InspectFile(t.Context(), file, fmt.Sprintf("%x", sha512.Sum512(compressed)))
+			if err != nil || inv.PackageRecords != 1 {
+				t.Fatal(inv, err)
+			}
+			if err := os.WriteFile(file, compressed[:len(compressed)-3], 0600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := InspectFile(t.Context(), file, ""); err == nil {
+				t.Fatal("accepted truncated compressed archive")
+			}
+		})
 	}
 }

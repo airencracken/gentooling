@@ -56,7 +56,7 @@
 	</section>
 	<section class="guide" id="guide">
 		<div class="wrap">
-			<p class="tag">Field guide / 01–03</p>
+			<p class="tag">Field guide / 01–04</p>
 			<h2>Inspect a Gentoo installation</h2>
 			<article>
 				<h3>Choose a root</h3>
@@ -79,6 +79,11 @@ fmt.Println(len(inv.Packages), len(inv.Issues))</code></pre></div>
 				<h3>Handle missing evidence</h3>
 				<div><p>When a decision depends on a complete inventory, choose <code>gentooling.RequireComplete</code> and stop on error. A damaged record could hide a dependency.</p>
 				<p><a href="https://pkg.go.dev/github.com/airencracken/gentooling@v0.11.1#ReadInstalled">Read the inventory API ↗</a></p></div>
+			</article>
+			<article>
+				<h3>Inspect a backup</h3>
+				<div><p>Use the <a href="https://github.com/airencracken/gentooling/tree/prepare/gentooling-012/examples/stageplan">Stageplan example</a> from the 0.12.0 candidate to check a stage3 or stage4 archive without extracting it. Compare package counts, world selections, and separate mounts with the system you expect.</p>
+				<p>Verify the source and signature separately. Supply a trusted SHA-512 digest for the original archive.</p></div>
 			</article>
 		</div>
 	</section>
