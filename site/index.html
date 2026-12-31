@@ -28,7 +28,7 @@
 		<div class="sample">
 			<fieldset>
 				<legend>Choose a package identity example</legend>
-				<div class="bar"><span>ParsePackageID</span><span>v0.11.1</span></div>
+				<div class="bar"><span>ParsePackageID</span><span>v0.12.0</span></div>
 				<h2>Where does the version start?</h2>
 				<input type="radio" name="example" id="revision" checked><label for="revision">Revision</label>
 				<input type="radio" name="example" id="patch"><label for="patch">Patch</label>
@@ -78,24 +78,24 @@ fmt.Println(len(inv.Packages), len(inv.Issues))</code></pre></div>
 			<article>
 				<h3>Handle missing evidence</h3>
 				<div><p>When a decision depends on a complete inventory, choose <code>gentooling.RequireComplete</code> and stop on error. A damaged record could hide a dependency.</p>
-				<p><a href="https://pkg.go.dev/github.com/airencracken/gentooling@v0.11.1#ReadInstalled">Read the inventory API ↗</a></p></div>
+				<p><a href="https://pkg.go.dev/github.com/airencracken/gentooling@v0.12.0#ReadInstalled">Read the inventory API ↗</a></p></div>
 			</article>
 			<article>
 				<h3>Inspect a backup</h3>
-				<div><p>Use the <a href="https://github.com/airencracken/gentooling/tree/prepare/gentooling-012/examples/stageplan">Stageplan example</a> from the 0.12.0 candidate to check a stage3 or stage4 archive without extracting it. Compare package counts, world selections, and separate mounts with the system you expect.</p>
+				<div><p>Use the <a href="https://github.com/airencracken/gentooling/tree/v0.12.0/examples/stageplan">Stageplan example</a> from version 0.12.0 to check a stage3 or stage4 archive without extracting it. Compare package counts, world selections, and separate mounts with the system you expect.</p>
 				<p>Verify the source and signature separately. Supply a trusted SHA-512 digest for the original archive.</p></div>
 			</article>
 		</div>
 	</section>
 	<section id="start" class="wrap build">
 		<div>
-			<p class="tag">Go module / v0.11.1</p>
+			<p class="tag">Go module / v0.12.0</p>
 			<h2>Get started</h2>
 			<p>Use Go 1.24 or newer. In an existing module, add gentooling and try the parser. You can run this example on a machine without Gentoo.</p>
-			<a href="https://github.com/airencracken/gentooling/tree/v0.11.1">Browse the tagged source ↗</a>
+			<a href="https://github.com/airencracken/gentooling/tree/v0.12.0">Browse the tagged source ↗</a>
 		</div>
 		<div>
-			<pre><code>go get github.com/airencracken/gentooling@v0.11.1</code></pre>
+			<pre><code>go get github.com/airencracken/gentooling@v0.12.0</code></pre>
 			<pre><code>package main
 
 import (

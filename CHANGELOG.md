@@ -1,8 +1,8 @@
 # Changelog
 
-## v0.12.0 (candidate)
+## v0.12.0
 
-This release expands shared inspection and comparison APIs used by Arise
+This release expands shared inspection and comparison APIs used by Arise, Awaken,
 and Maize. Check repository and slot identifiers before upgrading if you
 keep hand-written metadata. Readers now reject invalid names.
 
