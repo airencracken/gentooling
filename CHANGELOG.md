@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Compare a Linux x86 CPU inventory against Gentoo's flag descriptions
+  with `cpuflags.X86`. Report common and processor-specific capabilities.
+
 ## v0.12.0
 
 This release expands shared inspection and comparison APIs used by Arise, Awaken,

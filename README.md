@@ -101,6 +101,15 @@ flags, sorts decisions by name, and retains applied evidence in policy
 precedence order. Consumers decide whether a package is stable and pass that
 decision explicitly.
 
+## Compare x86 CPU flags
+
+Pass readers for a machine's `/proc/cpuinfo` and a Gentoo repository's
+`profiles/desc/cpu_flags_x86.desc` to `cpuflags.X86`. The result lists
+the number of processors, flags common to every processor, and flags
+that vary. Linux may mask capabilities. Review the common flags for
+`CPU_FLAGS_X86` only on the machine you sampled. For a mounted target,
+use a capture from the intended hardware.
+
 ## Inspect sets and slots
 
 Use one `NewSetExpander` per configuration snapshot. Supply direct members
