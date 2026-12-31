@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Follow exact mountpoints through device mapper, partitions, and
+  backing block devices with `storage.Mount`.
+
 - Read Linux PCI functions, USB devices and their drivers, DMI labels,
   network interfaces, and whole block devices through `hardware` with an
   explicit sysfs root and optional ID databases.

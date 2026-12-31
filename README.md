@@ -101,6 +101,17 @@ flags, sorts decisions by name, and retains applied evidence in policy
 precedence order. Consumers decide whether a package is stable and pass that
 decision explicitly.
 
+## Trace a mounted filesystem
+
+Use `storage.Mount(ctx, sys, mountinfo, "/mnt/gentoo")` with an open sysfs
+root and a reader for the same Linux system's `/proc/self/mountinfo`.
+Each node's `Parents` contains the major and minor numbers of its backing
+devices. For example, a logical volume can lead to a LUKS mapping, a
+partition, and then an NVMe disk. The reader skips raw device contents.
+It rejects missing or stacked mountpoints, cycles, and anonymous device
+numbers, including those used by some Btrfs mounts. A successful trace
+describes observed block relationships and makes no bootability claim.
+
 ## Identify Linux hardware
 
 Open a sysfs tree explicitly. For a live machine, use `os.OpenRoot("/sys")`
