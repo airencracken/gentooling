@@ -149,6 +149,18 @@ rejects hybrid tables and limits each array to 4 MiB and 16,384 entries.
 MBR inspection follows up to 256 linked extended records. Treat every
 error, including `storage.ErrNoTable`, as inconclusive for reuse.
 
+### Create an empty partitioned image
+
+Use `storage.NewPartitionTable(format, sizeBytes, sectorBytes, parts)`
+with `gpt` (128 slots) or `mbr` (four primary slots). Supply one-based slot
+numbers, inclusive LBAs, and GPT type GUIDs or MBR codes such as `0x83`.
+The result includes gaps and keeps the original slot numbers.
+
+`storage.CreatePartitionImage(path, table)` creates a new sparse file in a
+trusted directory with hard link support. It checks the metadata by reading
+it back before publishing. Existing paths are never replaced. The new image
+has fresh identifiers, empty partitions, and no bootloader.
+
 ### Create a small FAT seed
 
 Use `storage.FATSeed("CIDATA", serial, files)` for a new 8 MiB FAT16

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Validate new GPT or primary MBR layouts and create verified sparse raw
+  images with native Go code. Existing destinations are rejected.
+
 - Inspect raw and live GPT and MBR disks, including legacy boot flags,
   logical partitions, and gaps between primary partitions.
 

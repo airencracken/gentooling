@@ -109,9 +109,14 @@ func ReadPartitionTable(r io.ReaderAt, size, sector int64) (PartitionTable, erro
 	if gpt {
 		first, last = u64(a, 40), u64(a, 48)
 	}
+	t.findGaps(first, last)
+	return t, nil
+}
+
+func (t *PartitionTable) findGaps(first, last uint64) {
 	t.Gaps = []SectorRange{}
 	for _, p := range byStart(t.Partitions) {
-		if !gpt && p.Number > 4 {
+		if t.Format == "mbr" && p.Number > 4 {
 			continue
 		}
 		if first < p.First {
@@ -122,7 +127,6 @@ func ReadPartitionTable(r io.ReaderAt, size, sector int64) (PartitionTable, erro
 	if first <= last {
 		t.Gaps = append(t.Gaps, SectorRange{first, last})
 	}
-	return t, nil
 }
 
 func u32(b []byte, off int) uint64 { return uint64(binary.LittleEndian.Uint32(b[off:])) }
