@@ -124,6 +124,18 @@ signatures, inactive mappings, and mounts in other namespaces can all
 hide existing data. The inventory omits hardware serials and UUIDs.
 Use `storage.ParseMapping` separately to parse an active LUKS mapping ID.
 
+For a selected Linux device, call `storage.ProbeDevice(block.Device, &block)`
+with a live inventory entry. For a raw image use `storage.Probe(readerAt, sizeBytes)`.
+Both sample up to 68 KiB at the start and 4 KiB at the end. They recognize
+GPT, MBR, LUKS, LVM2, swap, the ext family, XFS, Btrfs, and FAT without
+udev or helper programs. Treat signatures as evidence only. A zero sample
+can miss data elsewhere, and a damaged header can look valid.
+
+Use `result.Identity("ext4")` to get a volume ID from one matching
+signature. It rejects ambiguous or missing IDs. The ext2, ext3, and ext4
+formats share a signature. Confirm the mounted type separately. Keep
+volume IDs out of inventory reports.
+
 ## Identify Linux hardware
 
 Open a sysfs tree explicitly. For a live machine, use `os.OpenRoot("/sys")`

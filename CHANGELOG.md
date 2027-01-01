@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Read bounded storage signatures from images or selected Linux block
+  devices with `storage.Probe` and `storage.ProbeDevice`. Check filesystem
+  and LUKS UUIDs without udev or external programs.
+
 - Inspect Linux disks, partitions, active mappings, mountpoints, swap,
   and cached filesystem types with `storage.Live` and `storage.Inspect`.
   Follow consumers of a disk and parse LUKS mapping IDs.
