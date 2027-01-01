@@ -244,7 +244,9 @@ func readNode(sys *os.Root, dev string, sequence *string) (Node, error) {
 	}
 	for _, path := range []string{"device/uevent", "device/device/uevent"} {
 		info, err := read(sys, dir+path)
-		if errors.Is(err, fs.ErrNotExist) {
+		// On VirtIO the nested "device" is a numeric attribute.
+		// Only the optional parent probe may cross that non-directory.
+		if errors.Is(err, fs.ErrNotExist) || path == "device/device/uevent" && errors.Is(err, syscall.ENOTDIR) {
 			continue
 		}
 		if err != nil {

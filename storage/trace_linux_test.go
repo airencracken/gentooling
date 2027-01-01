@@ -87,3 +87,20 @@ func TestIncompleteAndAmbiguous(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestVirtioDeviceAttribute(t *testing.T) {
+	sys, put := topology(t)
+	if err := sys.Remove("devices/disk/device/device/uevent"); err != nil {
+		t.Fatal(err)
+	}
+	if err := sys.Remove("devices/disk/device/device"); err != nil {
+		t.Fatal(err)
+	}
+	put("devices/disk/device/uevent", "DRIVER=virtio_blk")
+	// VirtIO exposes a numeric device attribute where NVMe has a link.
+	put("devices/disk/device/device", "0x0002")
+	r, err := Mount(t.Context(), sys, strings.NewReader(mount), "/mnt/my root")
+	if err != nil || len(r.Nodes) != 4 || r.Nodes[3].Driver != "virtio_blk" {
+		t.Fatal(r, err)
+	}
+}
