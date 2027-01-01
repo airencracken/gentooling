@@ -10,12 +10,15 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/airencracken/gentooling"
 )
+
+var awakenKernel = regexp.MustCompile(`^boot/awaken-[0-9a-f]{24}/linux$`)
 
 type Finding struct {
 	Code     string `json:"code"`
@@ -234,7 +237,7 @@ func (s *scan) member(h *tar.Header, r io.Reader) error {
 	}
 	base := path.Base(name)
 	if (strings.HasPrefix(name, "boot/") || strings.HasPrefix(name, "efi/")) && h.Size > 0 &&
-		(strings.HasPrefix(base, "vmlinuz") || strings.HasPrefix(base, "kernel-") || strings.HasPrefix(base, "bzImage") || strings.Contains(name, "/EFI/Linux/") && strings.HasSuffix(base, ".efi")) {
+		(awakenKernel.MatchString(name) || strings.HasPrefix(base, "vmlinuz") || strings.HasPrefix(base, "kernel-") || strings.HasPrefix(base, "bzImage") || strings.Contains(name, "/EFI/Linux/") && strings.HasSuffix(base, ".efi")) {
 		s.KernelImages++
 	}
 	switch name {

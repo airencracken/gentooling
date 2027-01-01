@@ -154,3 +154,34 @@ func TestMalformedMount(t *testing.T) {
 	}
 	t.Fatal("invalid mount fields were ignored")
 }
+
+func TestAwakenBootLayout(t *testing.T) {
+	const dir = "boot/awaken-e1732ca2e3157f179ce577fd/"
+	for _, tc := range []struct {
+		name, data string
+		want       int
+	}{
+		{"./" + dir + "linux", "image", 1},
+		{dir + "linux", "", 0},
+		{dir + "initramfs", "init", 0},
+		{dir + "backup/linux", "image", 0},
+		{"boot/awaken-not-a-bundle/linux", "image", 0},
+		{"var/tmp/" + dir + "linux", "image", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			i, err := Inspect(t.Context(), bytes.NewReader(archive(t, member{tc.name, tc.data, tar.TypeReg})))
+			if err != nil || i.KernelImages != tc.want {
+				t.Fatal(err, i.KernelImages)
+			}
+			missing := false
+			for _, f := range i.Findings {
+				if f.Code == "boot" {
+					missing = true
+				}
+			}
+			if missing != (tc.want == 0) {
+				t.Fatal(i.Findings)
+			}
+		})
+	}
+}

@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.13.0
+
+- Recognize Awaken kernel bundles when checking stage4 archives for boot images.
 
 - Stream Linux newc archives and bundle trusted ELF tools with their
   shared libraries using the new `initramfs` package.
