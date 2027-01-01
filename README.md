@@ -161,6 +161,15 @@ trusted directory with hard link support. It checks the metadata by reading
 it back before publishing. Existing paths are never replaced. The new image
 has fresh identifiers, empty partitions, and no bootloader.
 
+### Build a Linux rescue initramfs
+
+Use `initramfs.New(writer)` to stream a newc archive. Add relative paths
+with `File`, then call `Finish`. `Tool` reads trusted ELF executables,
+their interpreters, and linked libraries without running the binaries.
+Supply library search directories in order and include `/lib` in the
+guest loader path. Include plugins and configuration separately. Discard
+the archive on any error.
+
 ### Create a small FAT seed
 
 Use `storage.FATSeed("CIDATA", serial, files)` for a new 8 MiB FAT16

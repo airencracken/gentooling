@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Stream Linux newc archives and bundle trusted ELF tools with their
+  shared libraries using the new `initramfs` package.
+
 - Validate new GPT or primary MBR layouts and create verified sparse raw
   images with native Go code. Existing destinations are rejected.
 
