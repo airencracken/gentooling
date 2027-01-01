@@ -136,6 +136,19 @@ signature. It rejects ambiguous or missing IDs. The ext2, ext3, and ext4
 formats share a signature. Confirm the mounted type separately. Keep
 volume IDs out of inventory reports.
 
+### Read a partition table
+
+Use `storage.ReadPartitionTable(image, sizeBytes, sectorBytes)` on a raw
+image with 512 or 4096 byte logical sectors. On Linux pass a whole disk
+from `storage.Live` to `storage.ReadDeviceTable` for a read-only check.
+Ranges include the first and last logical sector. Gaps exclude GPT
+metadata and extended containers. They can contain boot code or old data.
+
+The reader checks both GPT copies, their CRCs, and partition ranges. It
+rejects hybrid tables and limits each array to 4 MiB and 16,384 entries.
+MBR inspection follows up to 256 linked extended records. Treat every
+error, including `storage.ErrNoTable`, as inconclusive for reuse.
+
 ### Create a small FAT seed
 
 Use `storage.FATSeed("CIDATA", serial, files)` for a new 8 MiB FAT16

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Inspect raw and live GPT and MBR disks, including legacy boot flags,
+  logical partitions, and gaps between primary partitions.
+
 - Build FAT16 seed images with `storage.FATSeed` and read FAT volume
   labels with `storage.FATLabel` without host filesystem utilities.
 
