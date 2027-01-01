@@ -1,5 +1,5 @@
-// Package storage traces a Linux mount to its backing block devices.
-// It only reads mountinfo and a caller-supplied sysfs tree.
+// Package storage traces Linux mounts and inventories block devices from
+// caller-supplied sysfs, procfs and optional udev metadata.
 package storage
 
 import (
@@ -90,7 +90,7 @@ func Mount(ctx context.Context, sys *os.Root, mountinfo io.Reader, mount string)
 			return errors.New("storage trace exceeds 256 devices")
 		}
 		seen[dev] = false
-		n, err := readNode(sys, dev)
+		n, err := readNode(sys, dev, nil)
 		if err != nil {
 			return fmt.Errorf("trace %s: %w", dev, err)
 		}
@@ -141,7 +141,29 @@ func field(text, name string) string {
 	return ""
 }
 
-func readNode(sys *os.Root, dev string) (Node, error) {
+// ParseMapping classifies a Linux dm/uuid value. For LUKS it also returns
+// the canonical header UUID when present. Never infer it from the alias.
+func ParseMapping(id string) (kind, header string) {
+	switch {
+	case strings.HasPrefix(id, "LVM-"):
+		return "lvm", ""
+	case strings.HasPrefix(id, "CRYPT-LUKS2-"):
+		kind = "luks2"
+	case strings.HasPrefix(id, "CRYPT-LUKS1-"):
+		kind = "luks1"
+	case strings.HasPrefix(id, "CRYPT-"):
+		return "dm-crypt", ""
+	default:
+		return "device-mapper", ""
+	}
+	h, _, ok := strings.Cut(id[len("CRYPT-LUKS2-"):], "-")
+	if !ok || len(h) != 32 || strings.Trim(h, "0123456789abcdefABCDEF") != "" {
+		return kind, ""
+	}
+	return kind, strings.ToLower(h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:])
+}
+
+func readNode(sys *os.Root, dev string, sequence *string) (Node, error) {
 	n := Node{Device: dev, Kind: "disk", Parents: []string{}}
 	if !devNumber.MatchString(dev) {
 		return n, errors.New("invalid block number")
@@ -150,6 +172,9 @@ func readNode(sys *os.Root, dev string) (Node, error) {
 	ev, err := read(sys, dir+"uevent")
 	if err != nil {
 		return n, err
+	}
+	if sequence != nil {
+		*sequence = field(ev, "DISKSEQ")
 	}
 	n.Name = field(ev, "DEVNAME")
 	if n.Name == "" || field(ev, "MAJOR")+":"+field(ev, "MINOR") != dev {
@@ -175,16 +200,7 @@ func readNode(sys *os.Root, dev string) (Node, error) {
 		if err != nil {
 			return n, err
 		}
-		switch {
-		case strings.HasPrefix(id, "LVM-"):
-			n.Kind = "lvm"
-		case strings.HasPrefix(id, "CRYPT-LUKS2-"):
-			n.Kind = "luks2"
-		case strings.HasPrefix(id, "CRYPT-LUKS1-"):
-			n.Kind = "luks1"
-		case strings.HasPrefix(id, "CRYPT-"):
-			n.Kind = "dm-crypt"
-		}
+		n.Kind, _ = ParseMapping(id)
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return n, err
 	}

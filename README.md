@@ -112,6 +112,19 @@ It rejects missing or stacked mountpoints, cycles, and anonymous device
 numbers, including those used by some Btrfs mounts. A successful trace
 describes observed block relationships and makes no bootability claim.
 
+Use `storage.Live(ctx)` for a read-only inventory of the running Linux
+system. For captured inputs, pass an open sysfs root, mountinfo and swaps
+readers, and an optional udev data root to `storage.Inspect`. Walk upward
+from a disk with `inventory.Consumers("259:0")`. Each layer includes its
+size, backing devices, consumers, mountpoints, and swap activity.
+
+Sizes and partition starts are bytes. Filesystem signatures and partition
+tables come from cached udev metadata. No device contents are read. Review
+warnings and verify identity independently before any write. Missing
+signatures, inactive mappings, and mounts in other namespaces can all
+hide existing data. The inventory omits hardware serials and UUIDs.
+Use `storage.ParseMapping` separately to parse an active LUKS mapping ID.
+
 ## Identify Linux hardware
 
 Open a sysfs tree explicitly. For a live machine, use `os.OpenRoot("/sys")`

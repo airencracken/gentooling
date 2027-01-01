@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Inspect Linux disks, partitions, active mappings, mountpoints, swap,
+  and cached filesystem types with `storage.Live` and `storage.Inspect`.
+  Follow consumers of a disk and parse LUKS mapping IDs.
+
 - Match PCI and USB aliases against installed and built-in drivers with
   `modalias.Load`. Review unobserved driver modules with `Index.Leaves`.
 
