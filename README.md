@@ -4,12 +4,11 @@ Reusable Go libraries for Gentoo system and package tooling.
 
 [Field guide](https://airencracken.github.io/gentooling/) · [API reference](https://pkg.go.dev/github.com/airencracken/gentooling)
 
-For a read-only review of a stage3 or stage4 backup, see the
-[Stageplan example](examples/stageplan/). The `stage.Inspect` API reads a
-decompressed tar stream without extracting files. On Linux, use
+Use [Awaken](https://airencracken.github.io/awaken/#start) to review a stage3
+archive or stage4 backup against a mounted destination without extracting files.
+In Go, use `stage.Inspect` for a decompressed tar stream or, on Linux,
 `stage.InspectFile` for compressed archives and an optional SHA-512 check.
-Use `snapshots.Read` to review saved storage listings. Terminal dependencies
-live in the example's separate Go module.
+Use `snapshots.Read` to review saved storage listings.
 
 The initial API provides explicit system paths, stable package identities, and
 read-only installed-package inventory. Inventory scans support partial

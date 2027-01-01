@@ -84,8 +84,9 @@ fmt.Println(len(inv.Packages), len(inv.Issues))</code></pre></div>
 			</article>
 			<article>
 				<h3>Inspect a backup</h3>
-				<div><p>Use the <a href="https://github.com/airencracken/gentooling/tree/v0.12.0/examples/stageplan">Stageplan example</a> from version 0.12.0 to check a stage3 or stage4 archive without extracting it. Compare package counts, world selections, and separate mounts with the system you expect.</p>
-				<p>Verify the source and signature separately. Supply a trusted SHA-512 digest for the original archive.</p></div>
+				<div><p>Use <a href="https://airencracken.github.io/awaken/#start">Awaken</a> to check a stage3 archive or stage4 backup against a mounted destination without extracting files.</p>
+				<p>Verify the source and signature separately. Set <code>expected</code> to the trusted SHA-512 digest of the original archive.</p>
+				<pre><code>awaken plan --target /mnt/gentoo --stage4 backup.tar.zst --sha512 "$expected"</code></pre></div>
 			</article>
 		</div>
 	</section>
