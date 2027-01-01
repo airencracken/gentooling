@@ -136,6 +136,18 @@ signature. It rejects ambiguous or missing IDs. The ext2, ext3, and ext4
 formats share a signature. Confirm the mounted type separately. Keep
 volume IDs out of inventory reports.
 
+### Create a small FAT seed
+
+Use `storage.FATSeed("CIDATA", serial, files)` for a new 8 MiB FAT16
+image. Supply a nonzero uint32 serial and a `map[string][]byte` of flat
+files such as `meta-data` and `user-data`. The same inputs produce the same
+bytes. Publish the image to a new file and keep credentials off the seed.
+
+Use `storage.FATLabel(readerAt, sizeBytes)` to check a FAT12/16 or FAT32
+seed label before mounting. The reader requires a directory label and
+checks it against the boot sector. It reads at most 128 KiB of directory
+entries and rejects a FAT32 directory extending beyond the first cluster.
+
 ## Identify Linux hardware
 
 Open a sysfs tree explicitly. For a live machine, use `os.OpenRoot("/sys")`

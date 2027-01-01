@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Build FAT16 seed images with `storage.FATSeed` and read FAT volume
+  labels with `storage.FATLabel` without host filesystem utilities.
+
 - Read bounded storage signatures from images or selected Linux block
   devices with `storage.Probe` and `storage.ProbeDevice`. Check filesystem
   and LUKS UUIDs without udev or external programs.
