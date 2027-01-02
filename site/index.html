@@ -24,13 +24,13 @@
 		<div>
 			<p class="tag"><i></i> Gentoo Linux / Go libraries</p>
 			<h1>Read Gentoo <br>systems <em>from Go.</em></h1>
-			<p class="intro">Parse a package name, inspect a mounted root, or find gaps in the installed package database. Use the same Go libraries that power Arise and Maize.</p>
+			<p class="intro">Parse a package name, inspect a mounted root, or find gaps in the installed package database. Use the same Go libraries that power Arise, Maize, and Awaken.</p>
 			<a class="button" href="#start">Try the library <span aria-hidden="true">↓</span></a>
 		</div>
 		<div class="sample">
 			<fieldset>
 				<legend>Choose a package identity example</legend>
-				<div class="bar"><span>ParsePackageID</span><span>v0.13.0</span></div>
+				<div class="bar"><span>ParsePackageID</span><span>v0.14.0</span></div>
 				<h2>Where does the version start?</h2>
 				<input type="radio" name="example" id="revision" checked><label for="revision">Revision</label>
 				<input type="radio" name="example" id="patch"><label for="patch">Patch</label>
@@ -58,7 +58,7 @@
 	</section>
 	<section class="guide" id="guide">
 		<div class="wrap">
-			<p class="tag">Field guide / 01–04</p>
+			<p class="tag">Field guide / 01–05</p>
 			<h2>Inspect a Gentoo installation</h2>
 			<article>
 				<h3>Choose a root</h3>
@@ -80,7 +80,21 @@ fmt.Println(len(inv.Packages), len(inv.Issues))</code></pre></div>
 			<article>
 				<h3>Handle missing evidence</h3>
 				<div><p>When a decision depends on a complete inventory, choose <code>gentooling.RequireComplete</code> and stop on error. A damaged record could hide a dependency.</p>
-				<p><a href="https://pkg.go.dev/github.com/airencracken/gentooling@v0.13.0#ReadInstalled">Read the inventory API ↗</a></p></div>
+				<p><a href="https://pkg.go.dev/github.com/airencracken/gentooling@v0.14.0#ReadInstalled">Read the inventory API ↗</a></p></div>
+			</article>
+			<article>
+				<h3>Check a mounted installation before rebooting</h3>
+				<div><p>Use the Linux <a href="https://pkg.go.dev/github.com/airencracken/gentooling@v0.14.0/readiness">readiness package</a> to inspect boot files and network configuration. Show the next step first and keep the full report available for review.</p>
+				<pre><code>root, err := readiness.OpenTarget("/mnt/gentoo")
+if err != nil {
+	return err
+}
+defer root.Close()
+report, err := readiness.Inspect(ctx, root, nil, "", "doctor")
+if err != nil {
+	return err
+}
+fmt.Println(report.Text())</code></pre></div>
 			</article>
 			<article>
 				<h3>Inspect a backup</h3>
@@ -92,13 +106,13 @@ fmt.Println(len(inv.Packages), len(inv.Issues))</code></pre></div>
 	</section>
 	<section id="start" class="wrap build">
 		<div>
-			<p class="tag">Go module / v0.13.0</p>
+			<p class="tag">Go module / v0.14.0</p>
 			<h2>Get started</h2>
 			<p>Use Go 1.24 or newer. In an existing module, add gentooling and try the parser. You can run this example on a machine without Gentoo.</p>
-			<a href="https://github.com/airencracken/gentooling/tree/v0.13.0">Browse the tagged source ↗</a>
+			<a href="https://github.com/airencracken/gentooling/tree/v0.14.0">Browse the tagged source ↗</a>
 		</div>
 		<div>
-			<pre><code>go get github.com/airencracken/gentooling@v0.13.0</code></pre>
+			<pre><code>go get github.com/airencracken/gentooling@v0.14.0</code></pre>
 			<pre><code>package main
 
 import (

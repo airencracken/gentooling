@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.14.0
+
+The new Linux `readiness` package inspects a mounted Gentoo installation without executing its programs. Check boot mounts, kernel and initramfs references, networking, and desktop configuration. Compare bound PCI and USB drivers against an explicitly selected target kernel.
+
+Reports separate blocking findings from items for review and include suggested next steps. The modalias index now exposes firmware names declared by built-in drivers. A matching file cannot establish whether a device loads it.
+
 ## v0.13.0
 
 - Recognize Awaken kernel bundles when checking stage4 archives for boot images.
