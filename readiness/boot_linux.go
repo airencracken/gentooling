@@ -42,16 +42,27 @@ func (r *Report) boot(root *os.Root, m mounts, missing map[string]bool, want str
 				add(base+"/loader/entries/"+n, base)
 			}
 		}
+		// An EFI file on a different volume cannot satisfy this mount.
+		volume := m["/"+base]
+		esp := len(volume) == 1 && (base != "boot" || volume[0].fs == "vfat")
+		if !esp && (len(m["/boot/efi"]) > 0 || len(m["/efi"]) > 0 || missing["/boot/efi"] || missing["/efi"]) {
+			continue
+		}
+		found := false
 		dirs, _ := names(root, base+"/EFI")
 		for _, dir := range dirs {
 			files, _ := names(root, base+"/EFI/"+dir)
 			for _, n := range files {
 				p := base + "/EFI/" + dir + "/" + n
 				if strings.HasSuffix(strings.ToLower(n), ".efi") && file(root, p) {
+					found = true
 					r.add("efi", OK, fmt.Sprintf("Found EFI file %q. Selection unverified.", "/"+p), "")
 					break
 				}
 			}
+		}
+		if esp && !found {
+			r.add("efi", Review, "No nonempty .efi file found in the subdirectories of /"+base+"/EFI.", "Confirm the intended EFI partition and restore its bootloader or unified kernel image before rebooting.")
 		}
 	}
 	if len(configs) == 0 {

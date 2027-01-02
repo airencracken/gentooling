@@ -193,7 +193,15 @@ or session configuration. Only an explicit `/` enables live session checks.
 
 Reports use `gentooling.readiness/v1`. Show `Next` first and retain all
 `Checks`. A review requires human judgment even when `Blocked` is false.
+Check the EFI files on the intended mounted partition. Seeing an EFI file
+does not establish which entry the firmware will select. For matched built-in
+drivers, `Compare` checks literal firmware names in `modules.builtin.modinfo`
+against the target's `/lib/firmware`, including XZ and Zstandard files.
+A driver may cover several devices or embed firmware. Confirm the device's
+actual request before installing anything. File presence cannot prove loading.
+
 Tests in `readiness` use disposable roots and synthetic sysfs and mount data.
+
 ## Identify Linux hardware
 
 Open a sysfs tree explicitly. For a live machine, use `os.OpenRoot("/sys")`

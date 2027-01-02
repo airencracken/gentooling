@@ -29,6 +29,7 @@ type Index struct {
 	rules    []rule
 	drivers  map[string]Driver
 	excluded map[string]bool
+	firmware map[string][]string
 }
 
 func normalize(name string) string { return strings.ReplaceAll(name, "-", "_") }
@@ -63,7 +64,7 @@ func Load(ctx context.Context, dir string) (*Index, error) {
 
 // LoadRoot reads one already confined module tree. The caller owns root.
 func LoadRoot(ctx context.Context, root *os.Root) (*Index, error) {
-	x := &Index{drivers: map[string]Driver{}, excluded: map[string]bool{}}
+	x := &Index{drivers: map[string]Driver{}, excluded: map[string]bool{}, firmware: map[string][]string{}}
 	for _, file := range []string{"modules.dep", "modules.alias", "modules.builtin.modinfo"} {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -149,6 +150,13 @@ func (x *Index) read(ctx context.Context, root *os.Root, file string) error {
 			}
 			pattern, name = parts[1], normalize(parts[len(parts)-1])
 		default:
+			if n, value, ok := strings.Cut(line, ".firmware="); ok {
+				if n != "" && len(value) <= 4096 && fs.ValidPath(value) && value != "." && !strings.ContainsAny(value, "\\*?[\r\n") {
+					key := normalize(n)
+					x.firmware[key] = append(x.firmware[key], value)
+				}
+				continue
+			}
 			n, value, ok := strings.Cut(line, ".alias=")
 			if !ok {
 				continue
@@ -195,6 +203,14 @@ func (x *Index) read(ctx context.Context, root *os.Root, file string) error {
 		return errors.New("index exceeds 64 MiB")
 	}
 	return sc.Err()
+}
+
+// BuiltinFirmware returns literal firmware names from modules.builtin.modinfo.
+// Drivers can support multiple boards with different firmware requirements.
+func (x *Index) BuiltinFirmware(name string) []string {
+	names := slices.Clone(x.firmware[normalize(name)])
+	slices.Sort(names)
+	return slices.Compact(names)
 }
 
 // Match preserves competing aliases. Built-in entries do not need .ko files.

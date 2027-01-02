@@ -222,3 +222,58 @@ func TestSessionScope(t *testing.T) {
 		t.Fatal("bus address disclosed")
 	}
 }
+
+func TestEmptyESP(t *testing.T) {
+	root, put := fixture(t)
+	put("boot/efi/EFI/BOOT/BOOTX64.EFI", "")
+	put("boot/EFI/BOOT/BOOTX64.EFI", "wrong volume")
+	put("boot/efi/EFI/BOOT/BOOTX64.EFI.saved", "backup")
+	scan := func() Report {
+		var r Report
+		r.boot(root, mounts{"/boot/efi": {{fs: "vfat"}}}, nil, "")
+		return r
+	}
+	broken := scan()
+	check(t, broken, "efi", Review)
+	for _, c := range broken.Checks {
+		if c.ID == "efi" && c.Status == OK {
+			t.Fatal(c)
+		}
+	}
+	put("boot/efi/EFI/BOOT/BOOTX64.EFI", "nonempty")
+	repaired := scan()
+	check(t, repaired, "efi", OK)
+	for _, c := range repaired.Checks {
+		if c.ID == "efi" && c.Status == Review {
+			t.Fatal(c)
+		}
+	}
+}
+
+func TestBoundFirmware(t *testing.T) {
+	sys, attr := fixture(t)
+	const pci = "bus/pci/devices/0000:03:00.0/"
+	attr(pci+"vendor", "0x1234")
+	attr(pci+"device", "0xabcd")
+	attr(pci+"class", "0x020000")
+	attr(pci+"uevent", "DRIVER=wifi\nMODALIAS=pci:test")
+	root, put := fixture(t)
+	const tree = "lib/modules/custom/"
+	put(tree+"modules.builtin.modinfo", "net-card.firmware=vendor/wifi.bin\x00net_card.alias=pci:test\x00net_card.firmware=vendor/wifi.bin\x00other.firmware=hidden.bin\x00net_card.firmware=../escape\x00")
+	scan := func() Report {
+		r, err := Compare(t.Context(), root, sys, "custom")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	r := scan()
+	check(t, r, "driver-firmware", Review)
+	if r.Blocked || strings.Contains(r.Text(), "hidden.bin") || strings.Contains(r.Text(), "../escape") || strings.Count(r.Text(), "vendor/wifi.bin") != 1 {
+		t.Fatal(r.Text())
+	}
+	put("lib/firmware/vendor/wifi.bin", "")
+	check(t, scan(), "driver-firmware", Review)
+	put("lib/firmware/custom/vendor/wifi.bin.zst", "nonempty")
+	check(t, scan(), "driver-firmware", OK)
+}

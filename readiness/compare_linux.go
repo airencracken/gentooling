@@ -73,6 +73,7 @@ func (r *Report) compare(ctx context.Context, root, sys *os.Root, release string
 	} else {
 		r.add("modules", OK, fmt.Sprintf("Read target indexes for %q.", release), "")
 	}
+	checked := map[string]bool{}
 	check := func(bus, addr, driver, alias string) {
 		if driver == "" {
 			return
@@ -99,6 +100,14 @@ func (r *Report) compare(ctx context.Context, root, sys *os.Root, release string
 		}
 		r.Devices = append(r.Devices, Comparison{bus, addr, driver, candidates, status})
 		r.add("driver", status, fmt.Sprintf("%s %q runs %q here. Target: %s.", bus, addr, driver, desc), next)
+		for _, m := range candidates {
+			if m.State == "builtin" && !checked[m.Name] {
+				checked[m.Name] = true
+				for _, fw := range idx.BuiltinFirmware(m.Name) {
+					r.checkFirmware(root, m.Name, fw)
+				}
+			}
+		}
 	}
 	pci, err := hardware.ReadPCI(ctx, sys, hardware.Names{})
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -127,4 +136,18 @@ func (r *Report) compare(ctx context.Context, root, sys *os.Root, release string
 	}
 	r.add("probe", Review, "A matching driver is only a candidate.", "Verify device firmware, early modules, and a real boot with fallback media.")
 	return nil
+}
+
+func (r *Report) checkFirmware(root *os.Root, driver, name string) {
+	for _, dir := range []string{"updates/" + r.ModuleRelease + "/", "updates/", r.ModuleRelease + "/", ""} {
+		for _, suffix := range []string{"", ".xz", ".zst"} {
+			p := "lib/firmware/" + dir + name + suffix
+			if file(root, p) {
+				r.add("driver-firmware", OK, fmt.Sprintf("Found %q for built-in %q. Loading untested.", "/"+p, driver), "")
+				return
+			}
+		}
+	}
+	r.add("driver-firmware", Review, fmt.Sprintf("Built-in %q declares %q. No matching file found under /lib/firmware.", driver, name),
+		"Confirm the firmware requested by this device. Check for embedded firmware or install the matching files and update the initramfs if needed for early boot.")
 }
