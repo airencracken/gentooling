@@ -182,6 +182,18 @@ seed label before mounting. The reader requires a directory label and
 checks it against the boot sector. It reads at most 128 KiB of directory
 entries and rejects a FAT32 directory extending beyond the first cluster.
 
+## Inspect an installation offline
+
+On Linux, use `readiness.OpenTarget` for a separate installation and close
+the returned root when done. Call `readiness.Inspect(ctx, root, nil, "", "resume")`
+for an interrupted installation or use `"doctor"` before reboot. Pass an
+opened live sysfs root and a release to include driver comparisons, or call
+`readiness.Compare` separately. `readiness.Diagnose` checks network, graphics,
+or session configuration. Only an explicit `/` enables live session checks.
+
+Reports use `gentooling.readiness/v1`. Show `Next` first and retain all
+`Checks`. A review requires human judgment even when `Blocked` is false.
+Tests in `readiness` use disposable roots and synthetic sysfs and mount data.
 ## Identify Linux hardware
 
 Open a sysfs tree explicitly. For a live machine, use `os.OpenRoot("/sys")`

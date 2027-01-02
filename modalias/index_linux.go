@@ -58,6 +58,11 @@ func Load(ctx context.Context, dir string) (*Index, error) {
 		return nil, err
 	}
 	defer root.Close()
+	return LoadRoot(ctx, root)
+}
+
+// LoadRoot reads one already confined module tree. The caller owns root.
+func LoadRoot(ctx context.Context, root *os.Root) (*Index, error) {
 	x := &Index{drivers: map[string]Driver{}, excluded: map[string]bool{}}
 	for _, file := range []string{"modules.dep", "modules.alias", "modules.builtin.modinfo"} {
 		if err := ctx.Err(); err != nil {
